@@ -1,7 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -392,7 +397,13 @@ func (r *Result) Share() float64 {
 
 // Build makes the rows: one a distinct video of the book playlists, with the
 // best passage any of its playlists gives it.
-func Build(l *Listing, series []SeriesItems) *Result {
+func Build(l *Listing, series []SeriesItems) *Result { return BuildWith(l, series, nil) }
+
+// BuildWith is Build, given the date the data file already holds for each
+// video id (rowDates; nil for none). A video's publishedAt moves when it is
+// made public later, so a row keeps the date it had; a video the file does
+// not hold is dated by the day it was published.
+func BuildWith(l *Listing, series []SeriesItems, rowDates map[string]string) *Result {
 	res := &Result{Channel: l.Channel, Playlists: len(l.Playlists), LeftOut: l.LeftOut, By: map[string]int{}}
 	type video struct {
 		item   Item
@@ -441,8 +452,8 @@ func Build(l *Listing, series []SeriesItems) *Result {
 		}
 	}
 	type dated struct {
-		at  string
-		row sources.Row
+		date, at string
+		row      sources.Row
 	}
 	var rows []dated
 	for _, id := range order {
@@ -459,14 +470,21 @@ func Build(l *Listing, series []SeriesItems) *Result {
 			ID: id, Title: v.item.Title, URL: watchURL + id,
 			Kind: ptr("link"), Preacher: ptr(preacher), Ref: ptr(v.ref),
 		}
-		if d := datePart(v.item.Published); d != "" {
-			row.Date = ptr(d)
+		date := datePart(v.item.Published)
+		if d := rowDates[id]; d != "" {
+			date = d
+		}
+		if date != "" {
+			row.Date = ptr(date)
 		}
 		row.Notes = ptr(note(v.from, v.series))
 		res.By[v.from]++
-		rows = append(rows, dated{v.item.Published, row})
+		rows = append(rows, dated{date, v.item.Published, row})
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].date != rows[j].date {
+			return rows[i].date < rows[j].date
+		}
 		if rows[i].at != rows[j].at {
 			return rows[i].at < rows[j].at
 		}
@@ -547,4 +565,34 @@ func namesBook(title, book string) bool {
 		}
 	}
 	return false
+}
+
+// ReadRowDates reads the date each row of rows.jsonl holds, by row id; a
+// missing file holds none. A row's date is kept from run to run because a
+// video's publishedAt moves when it is made public later.
+func ReadRowDates(path string) (map[string]string, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	dates := map[string]string{}
+	for i, line := range bytes.Split(b, []byte("\n")) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		var r struct {
+			ID   string  `json:"id"`
+			Date *string `json:"date"`
+		}
+		if err := json.Unmarshal(line, &r); err != nil {
+			return nil, fmt.Errorf("%s:%d: %v (the dates of its rows would be lost)", path, i+1, err)
+		}
+		if r.Date != nil && r.ID != "" && *r.Date != "" {
+			dates[r.ID] = *r.Date
+		}
+	}
+	return dates, nil
 }

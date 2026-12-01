@@ -128,7 +128,11 @@ func run(ctx context.Context, c *Client, channelID, out, reportPath string, stdo
 	if err != nil {
 		return err
 	}
-	res := Build(l, series)
+	rowDates, err := ReadRowDates(filepath.Join(out, "rows.jsonl"))
+	if err != nil {
+		return err
+	}
+	res := BuildWith(l, series, rowDates)
 	res.Units = c.Units
 	if reportPath == "" {
 		reportPath = filepath.Join(out, "REPORT.md")

@@ -84,7 +84,7 @@ func TestBuildKeepsANumberAndNeverGivesTwoVideosOne(t *testing.T) {
 		{VideoID: "MznqGO5oI2U", Title: "Morning RePhil #481", Published: "2026-11-22T13:00:00Z"},
 		{VideoID: "a1x_g9kP71M", Title: "Morning RePhil #480", Published: "2026-11-20T13:00:00Z"},
 	}
-	first := BuildWith(run1, nil)
+	first := BuildWith(run1, nil, nil)
 	known := map[string]int{}
 	for _, r := range first.Rephil {
 		known[r.URL[len(watchURL):]] = r.Number
@@ -98,7 +98,7 @@ func TestBuildKeepsANumberAndNeverGivesTwoVideosOne(t *testing.T) {
 		{VideoID: "vZfcRe7Qz6c", Title: "Morning RePhil", Published: "2026-11-26T13:00:00Z"},
 		{VideoID: "a1x_g9kP71M", Title: "Morning RePhil #480", Published: "2026-11-20T13:00:00Z"},
 	}
-	second := BuildWith(run2, known)
+	second := BuildWith(run2, known, nil)
 	seen := map[int]string{}
 	for _, r := range second.Rephil {
 		id := r.URL[len(watchURL):]
@@ -115,7 +115,7 @@ func TestBuildKeepsANumberAndNeverGivesTwoVideosOne(t *testing.T) {
 	}
 	// Without the earlier run's numbers (the file as de57e63 left it, the
 	// unnumbered video held as 481) the clash is still undone.
-	healed := BuildWith(run2, map[string]int{"vZfcRe7Qz6c": 481, "MznqGO5oI2U": 481})
+	healed := BuildWith(run2, map[string]int{"vZfcRe7Qz6c": 481, "MznqGO5oI2U": 481}, nil)
 	byID := map[string]int{}
 	for _, r := range healed.Rephil {
 		byID[r.URL[len(watchURL):]] = r.Number
