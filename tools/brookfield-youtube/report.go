@@ -28,10 +28,10 @@ func (r *Result) Markdown() string {
 	w("  - with neither: %d\n", r.neither())
 	w("- Morning RePhil episodes: %d, in `data/morning-rephil.jsonl`\n", len(r.Rephil))
 	w("- Date range: %s to %s\n", r.First, r.Last)
-	w("- Quota used: %d units (%d channels.list and %d playlistItems.list, 1 unit each; the daily allowance is 10,000)\n\n", r.Units, min(1, r.Units), max(r.Units-1, 0))
+	w("- Quota used: %d units (channels.list, playlistItems.list and videos.list, 1 unit a call; the daily allowance is 10,000)\n\n", r.Units)
 
 	w("## Dates\n\n")
-	w("A row's date is the day its title prints (\"August 23, 2020\"), which is the Sunday of the service: %d rows. The others, and every Morning RePhil episode, carry the day YouTube published the video on the clock in New York (YouTube gives the instant in UTC, so an evening upload would otherwise be a day late).\n\n", r.TitleDates)
+	w("A row's date is the day its title prints (\"August 23, 2020\"), which is the Sunday of the service: %d rows. The others carry the day YouTube published the video on the clock in New York (YouTube gives the instant in UTC, so an evening upload would otherwise be a day late). A Morning RePhil episode is dated by the day its title prints, else the day it went live (its stream's start), else the day it was published.\n\n", r.TitleDates)
 
 	w("## What was not sorted\n\n")
 	w("- **Videos kept with no passage and no preacher: %d.** Most are whole services (\"Online Service | October 25, 2026\") whose title and description name neither. They are listed by title and date, found by search, and matched by no passage.\n", r.neither())
@@ -59,7 +59,7 @@ func (r *Result) Markdown() string {
 	if len(r.Unnumbered) == 0 {
 		w(".\n")
 	} else {
-		w(". Each is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:\n")
+		w(". Each keeps the number an earlier run gave it (the number the file holds for its video), else is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:\n")
 		for _, id := range r.Unnumbered {
 			n := 0
 			for _, x := range r.Rephil {
@@ -132,8 +132,8 @@ func (r *Result) SourceTOML() string {
 #
 #   YOUTUBE_API_KEY="$(mw secrets get youtube_api_key)" go run ./tools/brookfield-youtube
 #
-# from YouTube's official Data API (v3): channels.list and playlistItems.list,
-# public metadata only, with a key. This file is rewritten by every run; edit
+# from YouTube's official Data API (v3): channels.list, playlistItems.list and videos.list
+# (the start times of the Morning RePhil episodes), public metadata only, with a key. This file is rewritten by every run; edit
 # the tool, not the file. Nothing is downloaded: no video, no audio, no caption.
 #
 # What the tool counted (REPORT.md lists what it could not sort):

@@ -49,6 +49,8 @@ func fakeAPI(t *testing.T, reqs *[]*http.Request) *httptest.Server {
 			} else {
 				w.Write(fixture(t, "uploads-page1.json"))
 			}
+		case "/youtube/v3/videos":
+			w.Write(fixture(t, "videos.json"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -472,7 +474,7 @@ func TestRunWritesTheSameBytesTwice(t *testing.T) {
 	rep := string(first[report])
 	for _, w := range []string{
 		"Videos seen: 10", "Sermons: 6", "with a preacher: 2", "with a passage: 4", "Morning RePhil episodes: 3",
-		"2020-07-12", "2026-11-08", "Quota used: 3 units", "privVid0001", "badRef000001", "repHilNoNo1",
+		"2020-07-12", "2026-11-08", "Quota used: 4 units", "privVid0001", "badRef000001", "repHilNoNo1",
 	} {
 		if !strings.Contains(rep, w) {
 			t.Errorf("REPORT.md lacks %q\n%s", w, rep)

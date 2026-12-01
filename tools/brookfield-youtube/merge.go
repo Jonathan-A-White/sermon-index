@@ -544,6 +544,31 @@ func MergeRowsFile(rowsPath, listPath string) (*Merge, int, error) {
 		}
 	}
 	m := MergeList(rows, l)
+	m.countRows(rows)
+	changed := 0
+	for i, r := range rows {
+		now, err := encode(r)
+		if err != nil {
+			return nil, 0, err
+		}
+		if now != before[i] {
+			lines[at[i]] = now
+			changed++
+		}
+	}
+	if changed > 0 {
+		if err := os.WriteFile(rowsPath, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+			return nil, 0, err
+		}
+	}
+	return m, changed, nil
+}
+
+// countRows sets the counts of the merged rows, and the line for each row
+// left with no preacher, that REPORT.md's section on the church's list gives.
+// A refresh from the API counts them too, so its report is the same as the
+// hourly merge's would be (de57e63 lost 123 lines of it by not counting).
+func (m *Merge) countRows(rows []sources.Row) {
 	m.Counted = true
 	for _, r := range rows {
 		if r.Preacher != nil {
@@ -569,21 +594,4 @@ func MergeRowsFile(rowsPath, listPath string) (*Merge, int, error) {
 			m.NoPreacher = append(m.NoPreacher, fmt.Sprintf("`%s` %s, %s", r.ID, date, r.Title))
 		}
 	}
-	changed := 0
-	for i, r := range rows {
-		now, err := encode(r)
-		if err != nil {
-			return nil, 0, err
-		}
-		if now != before[i] {
-			lines[at[i]] = now
-			changed++
-		}
-	}
-	if changed > 0 {
-		if err := os.WriteFile(rowsPath, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
-			return nil, 0, err
-		}
-	}
-	return m, changed, nil
 }
