@@ -14,11 +14,11 @@ Written by `go run ./tools/brookfield-youtube` from the YouTube Data API v3 (cha
   - with neither: 11
 - Morning RePhil episodes: 226, in `data/morning-rephil.jsonl`
 - Date range: 2020-03-15 to 2026-11-30
-- Quota used: 12 units (1 channels.list and 11 playlistItems.list, 1 unit each; the daily allowance is 10,000)
+- Quota used: 16 units (channels.list, playlistItems.list and videos.list, 1 unit a call; the daily allowance is 10,000)
 
 ## Dates
 
-A row's date is the day its title prints ("August 23, 2020"), which is the Sunday of the service: 334 rows. The others, and every Morning RePhil episode, carry the day YouTube published the video on the clock in New York (YouTube gives the instant in UTC, so an evening upload would otherwise be a day late).
+A row's date is the day its title prints ("August 23, 2020"), which is the Sunday of the service: 334 rows. The others carry the day YouTube published the video on the clock in New York (YouTube gives the instant in UTC, so an evening upload would otherwise be a day late). A Morning RePhil episode is dated by the day its title prints, else the day it went live (its stream's start), else the day it was published.
 
 ## What was not sorted
 
@@ -27,9 +27,8 @@ A row's date is the day its title prints ("August 23, 2020"), which is the Sunda
 - **Descriptions that print a sermon title: 26.** The title of the sermon is not kept (the story keeps only the video's own title, and the licence note keeps description text out); the preacher and the passage beside it are.
 - **Passages the book table refuses: 0**.
 - **Entries skipped: 0** (none was private, deleted or listed twice).
-- **Morning RePhil episodes whose title carries no number: 1**. Each is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:
-  - `vZfcRe7Qz6c`: number 481
-- **Morning RePhil numbers carried by two or more videos:** [481].
+- **Morning RePhil episodes whose title carries no number: 1**. Each keeps the number an earlier run gave it (the number the file holds for its video), else is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:
+  - `vZfcRe7Qz6c`: number 482
 
 ## The church's list
 

@@ -3,8 +3,8 @@
 #
 #   YOUTUBE_API_KEY="$(mw secrets get youtube_api_key)" go run ./tools/brookfield-youtube
 #
-# from YouTube's official Data API (v3): channels.list and playlistItems.list,
-# public metadata only, with a key. This file is rewritten by every run; edit
+# from YouTube's official Data API (v3): channels.list, playlistItems.list and videos.list
+# (the start times of the Morning RePhil episodes), public metadata only, with a key. This file is rewritten by every run; edit
 # the tool, not the file. Nothing is downloaded: no video, no audio, no caption.
 #
 # What the tool counted (REPORT.md lists what it could not sort):
