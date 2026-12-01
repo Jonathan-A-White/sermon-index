@@ -1,7 +1,9 @@
 // Command allennolan-youtube writes the sermon source sources/allennolan from
 // Pastor Allen Nolan's YouTube channel (@allennolan), by YouTube's official Data
 // API (v3): his book-by-book preaching, one row a video of each playlist that
-// is named by a Bible book.
+// is named by a Bible book, and the named topical series of namedSeriesList
+// (one: "The End Times According to Jesus: The Olivet Discourse"), read the
+// same way except that a passage may be in any book (NamedSeries).
 //
 //	YOUTUBE_API_KEY="$(mw secrets get youtube_api_key)" go run ./tools/allennolan-youtube
 //
@@ -100,7 +102,10 @@ func discover(ctx context.Context, c *Client, channelID string) (*Listing, []Ser
 	l := &Listing{Channel: ch, Playlists: pls}
 	var series []SeriesItems
 	for _, p := range pls {
-		s, ok := ClassifyPlaylist(p)
+		s, ok := NamedSeries(p)
+		if !ok {
+			s, ok = ClassifyPlaylist(p)
+		}
 		if !ok {
 			if bookWordRE.MatchString(p.Title) {
 				l.LeftOut = append(l.LeftOut, p)

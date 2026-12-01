@@ -30,8 +30,8 @@ func (r *Result) Markdown() string {
 	w("Written by `go run ./tools/allennolan-youtube` from the YouTube Data API v3 (channel %s, `%s`, %s); a re-run rewrites it. Only titles, dates, links and the passage a title, a playlist's title or a description names are kept: no video, audio, caption or description text.\n\n", r.Channel.Title, r.Channel.ID, r.Channel.Handle)
 
 	w("## Counts\n\n")
-	w("- Playlists of the channel: %d; **book playlists** (named by a Bible book, or a chapter of one): %d; left out although their title names a book: %d; the rest (topical, one-off, year, podcast, shorts and clip lists): %d\n", r.Playlists, len(r.Series), len(r.LeftOut), r.Playlists-len(r.Series)-len(r.LeftOut))
-	w("- Playlist entries read: %d (a video in two book playlists is read twice and counted once below)\n", r.Entries)
+	w("- Playlists of the channel: %d; **book playlists** (named by a Bible book, or a chapter of one): %d; left out although their title names a book: %d; **named series** (see below): %d; the rest (topical, one-off, year, podcast, shorts and clip lists): %d\n", r.Playlists, len(r.Series), len(r.LeftOut), len(r.Named), r.Playlists-len(r.Series)-len(r.LeftOut)-len(r.Named))
+	w("- Playlist entries read: %d (a video in two playlists is read twice and counted once below)\n", r.Entries)
 	w("- Videos found: %d\n", r.Videos)
 	w("- Rows written: %d, in `rows.jsonl`", len(r.Rows))
 	if r.Stopped {
@@ -43,6 +43,8 @@ func (r *Result) Markdown() string {
 		w("  - chapter in the video's title, in a playlist of chapters: %d\n", r.By[fromTitleChapter])
 		w("  - the chapter(s) the playlist's own title names: %d\n", r.By[fromPlaylist])
 		w("  - the one passage of the book the description names: %d\n", r.By[fromDescription])
+		w("  - named series: passage in the video's title (verses): %d\n", r.By[fromSeriesTitle])
+		w("  - named series: first passage with verses in the description: %d\n", r.By[fromSeriesDescription])
 	}
 	noPassage := len(r.Skipped) - r.Private()
 	w("- Skipped: %d (every video of a book playlist is a row or is counted here)\n", len(r.Skipped))
@@ -53,7 +55,7 @@ func (r *Result) Markdown() string {
 	w("- Quota used: %d units (1 channels.list, %d playlists.list and playlistItems.list, 1 unit each; the daily allowance is 10,000)\n\n", r.Units, max(r.Units-1, 0))
 
 	w("## Stop rule\n\n")
-	w("If fewer than %d%% of the videos of the book playlists carry a passage the tool can read, it writes this report and no rows. ", int(minShare*100))
+	w("If fewer than %d%% of the videos of the book playlists and named series carry a passage the tool can read, it writes this report and no rows. ", int(minShare*100))
 	if r.Stopped {
 		w("**It applied:** %.0f%% of %d videos, so `rows.jsonl` and `source.toml` were not written.\n\n", 100*r.Share(), r.Videos-r.Private())
 	} else {
@@ -74,6 +76,21 @@ func (r *Result) Markdown() string {
 		w("### Playlists that name a book and were left out\n\nTheir title names a book but says nothing of a study of it, so they are topical and their videos were not read:\n\n")
 		for _, p := range r.LeftOut {
 			w("- `%s` %s (videos: %d)\n", p.ID, escapeCell(p.Title), p.Count)
+		}
+		w("\n")
+	}
+
+	w("## Named series\n\nTopical series of the channel that the tool is told to read like a book playlist, except that a passage may be in any book (the allowlist is `namedSeriesList` in `build.go`): the passage is the first one with verses in the video's title, else the first one with verses in its description outside a line of timestamps; a chapter alone, a part number or nothing is no passage, and the video is skipped and counted. The playlists are found by title on the channel through the API; no allennolan.com or Subsplash page is read.\n\n")
+	for _, n := range namedSeriesList {
+		w("Searched the %d playlists of the channel for a title matching `%s` (%s).\n\n", r.Playlists, n.Match.String(), n.Name)
+	}
+	if len(r.Named) == 0 {
+		w("No playlist of the channel matched, so no row of a named series was written.\n\n")
+	}
+	for _, n := range r.Named {
+		w("### `%s` %s\n\n- Playlist id: `%s`\n- Videos: %d\n- Rows: %d\n- Skipped: %d\n", n.ID, escapeCell(n.Title), n.ID, n.Videos, n.Rows, len(n.Skipped))
+		for _, x := range n.Skipped {
+			w("  - `%s` %q: %s\n", x.ID, x.Title, x.Why)
 		}
 		w("\n")
 	}

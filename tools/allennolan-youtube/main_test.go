@@ -90,8 +90,8 @@ func TestClientReadsChannelPlaylistsAndItems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pls) != 9 {
-		t.Fatalf("%d playlists, want 9 (5 and 4)", len(pls))
+	if len(pls) != 10 {
+		t.Fatalf("%d playlists, want 10 (5 and 5)", len(pls))
 	}
 	if pls[0] != (Playlist{ID: "PLgen", Title: "Book of Genesis Bible Study", Count: 4}) {
 		t.Errorf("first playlist %+v", pls[0])
@@ -368,6 +368,9 @@ func TestBuildMakesOneRowAVideoOfBookPlaylistsOnly(t *testing.T) {
 		"isaAAAAAAA1": {"Isa.53", "2022-04-25"},
 		"isaAAAAAAA2": {"Isa.53", "2022-05-02"},
 		"corAAAAAAA1": {"1Cor.13", "2025-07-18"},
+		// The named series: the passage may be in any book.
+		"oliAAAAAA01": {"Matt.24.3", "2023-06-09"},
+		"oliAAAAAA02": {"Dan.9.26-Dan.9.27", "2023-08-09"},
 	}
 	if len(res.Rows) != len(want) {
 		t.Errorf("%d rows, want %d", len(res.Rows), len(want))
@@ -403,8 +406,8 @@ func TestBuildMakesOneRowAVideoOfBookPlaylistsOnly(t *testing.T) {
 	}
 
 	// Every video of a book playlist is a row or counted skipped.
-	if res.Videos != 18 || res.Entries != 19 {
-		t.Errorf("%d videos in %d entries, want 18 in 19 (one video is in two playlists)", res.Videos, res.Entries)
+	if res.Videos != 22 || res.Entries != 23 {
+		t.Errorf("%d videos in %d entries, want 22 in 23 (one video is in two playlists)", res.Videos, res.Entries)
 	}
 	if res.Videos != len(res.Rows)+len(res.Skipped) {
 		t.Errorf("videos %d, rows %d, skipped %d: some video is neither", res.Videos, len(res.Rows), len(res.Skipped))
@@ -413,7 +416,7 @@ func TestBuildMakesOneRowAVideoOfBookPlaylistsOnly(t *testing.T) {
 	for _, s := range res.Skipped {
 		skipped[s.ID] = s.Why
 	}
-	for _, id := range []string{"genAAAAAA01", "genAAAAAA02", "revAAAAAA04"} {
+	for _, id := range []string{"genAAAAAA01", "genAAAAAA02", "revAAAAAA04", "oliAAAAAA03", "oliAAAAAA04"} {
 		if !strings.Contains(skipped[id], "no passage") {
 			t.Errorf("%s skipped for %q, want no passage", id, skipped[id])
 		}
@@ -421,14 +424,14 @@ func TestBuildMakesOneRowAVideoOfBookPlaylistsOnly(t *testing.T) {
 	if !strings.Contains(skipped["genAAAAAA04"], "private") {
 		t.Errorf("the private video skipped for %q", skipped["genAAAAAA04"])
 	}
-	if len(res.Skipped) != 4 {
-		t.Errorf("%d skipped, want 4: %v", len(res.Skipped), res.Skipped)
+	if len(res.Skipped) != 6 {
+		t.Errorf("%d skipped, want 6: %v", len(res.Skipped), res.Skipped)
 	}
-	if res.Videos-res.Private() != 17 {
-		t.Errorf("listable videos %d, want 17", res.Videos-res.Private())
+	if res.Videos-res.Private() != 21 {
+		t.Errorf("listable videos %d, want 21", res.Videos-res.Private())
 	}
-	if s := res.Share(); s < 0.8 || s > 0.9 {
-		t.Errorf("share with a passage %.2f, want 14 of 17", s)
+	if s := res.Share(); s < 0.75 || s > 0.78 {
+		t.Errorf("share with a passage %.2f, want 16 of 21", s)
 	}
 	if res.First != "2019-12-14" || res.Last != "2025-07-18" {
 		t.Errorf("dates %s to %s", res.First, res.Last)
@@ -471,8 +474,8 @@ func TestRowsPassTheSourceChecker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(rows), "\n"); n != 14 {
-		t.Errorf("%d lines in rows.jsonl, want 14", n)
+	if n := strings.Count(string(rows), "\n"); n != 16 {
+		t.Errorf("%d lines in rows.jsonl, want 16", n)
 	}
 	if strings.Contains(strings.ToLower(string(rows)), "subsplash") {
 		t.Error("a row names Subsplash")
@@ -541,9 +544,9 @@ func TestReportNamesEachPlaylistAndCountsEveryVideo(t *testing.T) {
 	md := res.Markdown()
 	for _, want := range []string{
 		"PLgen", "Book of Genesis Bible Study", "PLrev5", `Revelation Chapter 5 \| Allen Nolan`, "PLisa",
-		"Videos found: 18",
-		"Rows written: 14",
-		"Skipped: 4",
+		"Videos found: 22",
+		"Rows written: 16",
+		"Skipped: 6",
 		"no passage",
 		"private",
 		"III.E",
@@ -648,9 +651,9 @@ func TestRunReadsTheChannelAndWritesTheSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	// channels.list, 2 playlists.list pages, one playlistItems.list for each of
-	// the 6 book playlists.
-	if len(reqs) != 9 || c.Units != 9 {
-		t.Errorf("%d requests, %d units, want 9 and 9", len(reqs), c.Units)
+	// the 6 book playlists and the named series.
+	if len(reqs) != 10 || c.Units != 10 {
+		t.Errorf("%d requests, %d units, want 10 and 10", len(reqs), c.Units)
 	}
 	for _, r := range reqs {
 		if r.URL.Path == "/youtube/v3/playlistItems" {
@@ -660,14 +663,106 @@ func TestRunReadsTheChannelAndWritesTheSource(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(stdout.String(), "rows 14") {
+	if !strings.Contains(stdout.String(), "rows 16") {
 		t.Errorf("summary %q", stdout.String())
 	}
 	md, err := os.ReadFile(filepath.Join(out, "REPORT.md"))
-	if err != nil || !strings.Contains(string(md), "Quota used: 9 units") {
+	if err != nil || !strings.Contains(string(md), "Quota used: 10 units") {
 		t.Errorf("report: %v\n%s", err, md)
 	}
 	if strings.Contains(stdout.String(), testKey) {
 		t.Error("the summary holds the key")
+	}
+}
+
+func TestNamedSeriesAllowlist(t *testing.T) {
+	for title, want := range map[string]bool{
+		"The End Times According to Jesus: The Olivet Discourse | Allen Nolan": true,
+		"Olivet Discourse Explained":           true,
+		"Why God Isn’t Answering Your Prayers": false,
+		"Revelation Bible Study by Chapters":   false,
+	} {
+		if _, ok := NamedSeries(Playlist{ID: "x", Title: title}); ok != want {
+			t.Errorf("%q: allowlisted %v, want %v", title, ok, want)
+		}
+	}
+	// A book playlist is no named series, and the allowlist never asks for a
+	// playlist the tool has not seen on the channel.
+	if len(namedSeriesList) != 1 {
+		t.Errorf("%d allowlisted series, want 1", len(namedSeriesList))
+	}
+}
+
+func TestVideoRefOfANamedSeriesMayBeInAnyBook(t *testing.T) {
+	s := Series{Named: true}
+	tests := []struct {
+		name, title, desc, ref, from string
+	}{
+		{"verses in the title", "The Antichrist (Daniel 9:26-27): Olivet Discourse 6", "See Matthew 24:3.", "Dan.9.26-Dan.9.27", fromSeriesTitle},
+		{"a single verse in the description", "The Olivet Discourse 1", "Read Matthew 24:3 first.", "Matt.24.3", fromSeriesDescription},
+		{"the first passage with verses in the description", "x", "Isaiah 26 and Daniel 9:26 and Matthew 24:3", "Dan.9.26", fromSeriesDescription},
+		{"a chapter alone is no passage", "Jesus and the Fig Tree", "Only Isaiah 26 is named, and Part 3.", "", ""},
+		{"a timestamp is no passage", "x", "0:00 Intro\n20:18 Luke 21:10\nJohn 11:21", "John.11.21", fromSeriesDescription},
+		{"a part number is no passage", "End Times According to Jesus 5", "Episode 4", "", ""},
+		{"nothing named", "The Rapture", "Join us.", "", ""},
+	}
+	for _, tc := range tests {
+		ref, from := VideoRef(Item{Title: tc.title, Description: tc.desc}, s)
+		if ref != tc.ref || from != tc.from {
+			t.Errorf("%s: gives %q (%s), want %q (%s)", tc.name, ref, from, tc.ref, tc.from)
+		}
+	}
+}
+
+func TestBuildReadsTheNamedSeriesLikeABookPlaylist(t *testing.T) {
+	res := fixtureResult(t)
+	if len(res.Named) != 1 {
+		t.Fatalf("%d named series, want 1", len(res.Named))
+	}
+	n := res.Named[0]
+	if n.ID != "PLolive" || n.Videos != 4 || n.Rows != 2 || len(n.Skipped) != 2 {
+		t.Errorf("named series %s: %d videos, %d rows, %d skipped; want PLolive 4, 2, 2", n.ID, n.Videos, n.Rows, len(n.Skipped))
+	}
+	for _, s := range n.Skipped {
+		if !strings.Contains(s.Why, "no passage") {
+			t.Errorf("%s skipped for %q", s.ID, s.Why)
+		}
+	}
+	for _, s := range res.Series {
+		if s.Named {
+			t.Errorf("the named series %s is among the book playlists", s.ID)
+		}
+	}
+	for _, r := range res.Rows {
+		if r.ID == "oliAAAAAA01" {
+			if r.Ref == nil || *r.Ref != "Matt.24.3" || *r.Preacher != "Allen Nolan" || r.URL != "https://www.youtube.com/watch?v=oliAAAAAA01" {
+				t.Errorf("row %+v", r)
+			}
+			if r.Notes == nil || !strings.Contains(*r.Notes, "Olivet") {
+				t.Errorf("note %v", r.Notes)
+			}
+		}
+	}
+	md := res.Markdown()
+	for _, want := range []string{"## Named series", "`PLolive`", "The End Times According to Jesus", "oliAAAAAA03", "no passage"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("REPORT.md lacks %q", want)
+		}
+	}
+	if strings.Contains(md, "allennolan.com/sermons") {
+		t.Error("REPORT.md names an allennolan.com page")
+	}
+}
+
+// With no playlist of the channel in the allowlist, the report says what was
+// searched and no row of a named series is written.
+func TestNamedSeriesNotOnTheChannelIsReported(t *testing.T) {
+	res := Build(&Listing{Channel: Channel{ID: testChannel, Title: "Pastor Allen Nolan", Handle: "@allennolan"}, Playlists: []Playlist{{ID: "PLx", Title: "Other"}}}, nil)
+	md := res.Markdown()
+	if !strings.Contains(md, "## Named series") || !strings.Contains(md, "No playlist of the channel matched") {
+		t.Errorf("REPORT.md does not say the series was not found:\n%s", md)
+	}
+	if !strings.Contains(md, "End Times According to Jesus") {
+		t.Error("REPORT.md does not say what was searched")
 	}
 }

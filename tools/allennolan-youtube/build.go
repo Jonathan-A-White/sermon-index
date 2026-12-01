@@ -18,17 +18,20 @@ const (
 	fromTitleChapter = "title chapter"
 	fromPlaylist     = "playlist"
 	fromDescription  = "description"
+	// A named series is not about one book: its passages may be in any book.
+	fromSeriesTitle       = "series title"
+	fromSeriesDescription = "series description"
 )
 
 func rank(from string) int {
 	switch from {
-	case fromTitle:
+	case fromTitle, fromSeriesTitle:
 		return 4
 	case fromTitleChapter:
 		return 3
 	case fromPlaylist:
 		return 2
-	case fromDescription:
+	case fromDescription, fromSeriesDescription:
 		return 1
 	}
 	return 0
@@ -45,6 +48,33 @@ type Series struct {
 	Book      string // the OSIS name of the book the playlist is named by ("Rev")
 	Scope     string // the OSIS reference of the chapter or chapters the title names ("Rev.5"), or ""
 	ByChapter bool   // the title says "Chapter": a chapter number in a video's title is a chapter
+	Named     bool   // a series of the allowlist (namedSeriesList), not a book playlist: Book is empty and a passage may be in any book
+}
+
+// namedSeries is a topical series of the channel that the tool is told to
+// read like a book playlist, except that its passages may be in any book. It
+// is found among the channel's playlists by its title, so a re-made playlist
+// is still found; the allowlist grows by a line here, after the Governor says.
+type namedSeries struct {
+	Name  string         // what the series is called, in the report
+	Match *regexp.Regexp // matched against a playlist's title
+}
+
+var namedSeriesList = []namedSeries{
+	{
+		Name:  "The End Times According to Jesus: The Olivet Discourse",
+		Match: regexp.MustCompile(`(?i)end times according to jesus|olivet`),
+	},
+}
+
+// NamedSeries says whether a playlist is a series of the allowlist.
+func NamedSeries(p Playlist) (Series, bool) {
+	for _, n := range namedSeriesList {
+		if n.Match.MatchString(p.Title) {
+			return Series{Playlist: p, Named: true}, true
+		}
+	}
+	return Series{}, false
 }
 
 // SeriesItems is a book series with the videos the API listed in it.
@@ -214,6 +244,9 @@ func places(text, seriesBook string, description bool) []place {
 // Nothing is guessed from a part number, and a whole book or a summary of
 // several chapters is no passage. An empty ref has no passage.
 func VideoRef(it Item, s Series) (ref, from string) {
+	if s.Named {
+		return namedVideoRef(it)
+	}
 	title := places(it.Title, s.Book, false)
 	for _, p := range title {
 		if p.hasVerse {
@@ -241,6 +274,24 @@ func VideoRef(it Item, s Series) (ref, from string) {
 	// A single verse in a description is an illustration, a range the text.
 	if n == 1 && strings.Contains(one, "-") {
 		return one, fromDescription
+	}
+	return "", ""
+}
+
+// namedVideoRef is the passage of a video in a named series, in any book: the
+// first passage with verses in the title, else the first passage with verses
+// the description names outside a line of timestamps. A chapter alone is no
+// passage (it may be a part number), and nothing is guessed.
+func namedVideoRef(it Item) (ref, from string) {
+	for _, p := range places(it.Title, "", false) {
+		if p.hasVerse {
+			return p.ref, fromSeriesTitle
+		}
+	}
+	for _, p := range places(it.Description, "", true) {
+		if p.hasVerse {
+			return p.ref, fromSeriesDescription
+		}
 	}
 	return "", ""
 }
@@ -277,10 +328,11 @@ const (
 // Result is what the channel's book playlists became.
 type Result struct {
 	Channel   Channel
-	Units     int // quota units spent
-	Playlists int // every playlist of the channel
-	Series    []Series
+	Units     int      // quota units spent
+	Playlists int      // every playlist of the channel
+	Series    []Series // the book playlists
 	LeftOut   []Playlist
+	Named     []NamedResult // the named series found on the channel
 
 	Entries int // playlist entries read; a video in two playlists is two
 	Videos  int // distinct videos
@@ -290,6 +342,14 @@ type Result struct {
 	By          map[string]int
 	First, Last string // the dates of the oldest and the newest row
 	Stopped     bool   // the stop rule applied: no rows were written
+}
+
+// NamedResult is what one named series became.
+type NamedResult struct {
+	Series
+	Videos  int // distinct videos listed in it
+	Rows    int
+	Skipped []Skip
 }
 
 // Private is the number of skipped videos that are private or deleted.
@@ -324,16 +384,27 @@ func Build(l *Listing, series []SeriesItems) *Result {
 	}
 	var order []string
 	vids := map[string]*video{}
-	noID := 0
-	for _, s := range series {
-		res.Series = append(res.Series, s.Series)
+	namedIDs := make([][]string, len(series)) // the distinct video ids of each series, in order
+	namedNoID := make([][]Skip, len(series))
+	for si, s := range series {
+		if s.Named {
+			res.Named = append(res.Named, NamedResult{Series: s.Series})
+		} else {
+			res.Series = append(res.Series, s.Series)
+		}
+		inSeries := map[string]bool{}
 		for _, it := range s.Items {
 			res.Entries++
 			if it.VideoID == "" {
-				noID++
 				res.Videos++
-				res.Skipped = append(res.Skipped, Skip{"(none)", it.Title, whyNoID})
+				sk := Skip{"(none)", it.Title, whyNoID}
+				res.Skipped = append(res.Skipped, sk)
+				namedNoID[si] = append(namedNoID[si], sk)
 				continue
+			}
+			if !inSeries[it.VideoID] {
+				inSeries[it.VideoID] = true
+				namedIDs[si] = append(namedIDs[si], it.VideoID)
 			}
 			v, seen := vids[it.VideoID]
 			if !seen {
@@ -383,6 +454,31 @@ func Build(l *Listing, series []SeriesItems) *Result {
 		}
 		return rows[i].row.ID < rows[j].row.ID
 	})
+	rowIDs := map[string]bool{}
+	for _, r := range rows {
+		rowIDs[r.row.ID] = true
+	}
+	skips := map[string]Skip{}
+	for _, sk := range res.Skipped {
+		skips[sk.ID] = sk
+	}
+	ni := 0
+	for si, s := range series {
+		if !s.Named {
+			continue
+		}
+		n := &res.Named[ni]
+		ni++
+		n.Videos = len(namedIDs[si]) + len(namedNoID[si])
+		n.Skipped = append(n.Skipped, namedNoID[si]...)
+		for _, id := range namedIDs[si] {
+			if rowIDs[id] {
+				n.Rows++
+			} else {
+				n.Skipped = append(n.Skipped, skips[id])
+			}
+		}
+	}
 	for _, r := range rows {
 		res.Rows = append(res.Rows, r.row)
 		if r.row.Date != nil {
@@ -405,6 +501,10 @@ func note(from string, s Series) string {
 		return fmt.Sprintf("Passage named in the video's title (playlist %q).", s.Title)
 	case fromTitleChapter:
 		return fmt.Sprintf("Chapter named in the video's title, in a playlist of chapters (%q).", s.Title)
+	case fromSeriesTitle:
+		return fmt.Sprintf("Passage named in the video's title (series %q).", s.Title)
+	case fromSeriesDescription:
+		return fmt.Sprintf("The first passage with verses that the video's description names, in the series %q.", s.Title)
 	case fromPlaylist:
 		return fmt.Sprintf("The video's title names no passage; ref is the chapter its playlist %q is named by.", s.Title)
 	default:

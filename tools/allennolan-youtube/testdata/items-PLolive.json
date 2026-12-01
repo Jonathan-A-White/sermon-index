@@ -1,0 +1,90 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "etag": "i",
+  "pageInfo": {
+    "totalResults": 4,
+    "resultsPerPage": 50
+  },
+  "items": [
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "x",
+      "id": "UIoli0",
+      "snippet": {
+        "publishedAt": "2026-01-01T00:00:00Z",
+        "channelId": "UCSpQNTtLDeQ5Z571g9j0LRg",
+        "title": "The Olivet Discourse 1 | Pastor Allen Nolan Sermon",
+        "description": "Why did Jesus sit on the Mount of Olives? Read Matthew 24:3 first. Fixture description.",
+        "playlistId": "x",
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "oliAAAAAA01"
+        }
+      },
+      "contentDetails": {
+        "videoId": "oliAAAAAA01",
+        "videoPublishedAt": "2023-06-09T19:28:36Z"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "x",
+      "id": "UIoli1",
+      "snippet": {
+        "publishedAt": "2026-01-01T00:00:00Z",
+        "channelId": "UCSpQNTtLDeQ5Z571g9j0LRg",
+        "title": "The Antichrist (Daniel 9:26-27): Olivet Discourse 6",
+        "description": "No passage in the description. Fixture description.",
+        "playlistId": "x",
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "oliAAAAAA02"
+        }
+      },
+      "contentDetails": {
+        "videoId": "oliAAAAAA02",
+        "videoPublishedAt": "2023-08-09T13:40:59Z"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "x",
+      "id": "UIoli2",
+      "snippet": {
+        "publishedAt": "2026-01-01T00:00:00Z",
+        "channelId": "UCSpQNTtLDeQ5Z571g9j0LRg",
+        "title": "Jesus and the Fig Tree: End Times According to Jesus 5",
+        "description": "Only a chapter is named here: Isaiah 26, and a part, Part 3. Fixture description.",
+        "playlistId": "x",
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "oliAAAAAA03"
+        }
+      },
+      "contentDetails": {
+        "videoId": "oliAAAAAA03",
+        "videoPublishedAt": "2023-07-26T19:23:03Z"
+      }
+    },
+    {
+      "kind": "youtube#playlistItem",
+      "etag": "x",
+      "id": "UIoli3",
+      "snippet": {
+        "publishedAt": "2026-01-01T00:00:00Z",
+        "channelId": "UCSpQNTtLDeQ5Z571g9j0LRg",
+        "title": "Moses and Petra End Times: Jesus End Times Bible Study 14",
+        "description": "Join us for this study. Fixture description.",
+        "playlistId": "x",
+        "resourceId": {
+          "kind": "youtube#video",
+          "videoId": "oliAAAAAA04"
+        }
+      },
+      "contentDetails": {
+        "videoId": "oliAAAAAA04",
+        "videoPublishedAt": "2023-10-18T19:30:00Z"
+      }
+    }
+  ]
+}
