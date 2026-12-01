@@ -40,7 +40,7 @@ A row's date is the day its title prints ("August 23, 2020"), which is the Sunda
 - Of them from the Governor's messages: 65
 - Of them from the notes mails: 111
 - Of them from the church's app, through the Governor's browser: 137
-- Rows with a preacher: 238 of 357 (109 before the speakers of three rows were read: the Governor's word of 2026-11-12 for "When Angels Go to Church", and the header of the notes PDFs of two others). The mails name no speaker and the YouTube titles and descriptions name none beyond those already read, so the other 119 have none; nothing is guessed from who usually preaches:
+- Rows with a preacher: 238 of 357. The mails name no speaker and the YouTube titles and descriptions name none beyond those already read, so the other 119 have none; nothing is guessed from who usually preaches:
   - `gcvih2LjlnM` 2020-12-25, Brookfield First - Christmas Eve Online 2020
   - `tzrSm1iRQHY` 2022-04-15, Brookfield First - Online Service | Good Friday 2022
   - `vj7heoop0-s` 2022-04-17, Brookfield First - Online Service | Easter 2022

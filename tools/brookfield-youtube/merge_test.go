@@ -646,3 +646,25 @@ func TestMergeABrowseLineSaysWhereItCameFrom(t *testing.T) {
 		t.Errorf("the source note: %s", listNoteText(m))
 	}
 }
+
+// The "Rows with a preacher" line is the same text whichever job writes it
+// (the hourly merge or the daily refresh), so it holds no count that is not
+// computed (mw-qtu3zvz.289).
+func TestRowsWithAPreacherLineHasNoHardCodedCount(t *testing.T) {
+	m := &Merge{Counted: true, RowsPreacher: 77, NoPreacher: []string{"a", "b"}}
+	var line string
+	for _, l := range strings.Split(m.countsMarkdown(), "\n") {
+		if strings.HasPrefix(l, "- Rows with a preacher:") {
+			line = l
+		}
+	}
+	if line == "" {
+		t.Fatal("no Rows with a preacher line")
+	}
+	if !strings.Contains(line, "77 of 79") || !strings.Contains(line, "the other 2 have none") {
+		t.Errorf("the line does not carry the counts: %s", line)
+	}
+	if strings.Contains(line, "109") || strings.Contains(line, "before the speakers") {
+		t.Errorf("the line holds a hard-coded count: %s", line)
+	}
+}
