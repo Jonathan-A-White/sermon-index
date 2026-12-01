@@ -1,6 +1,15 @@
 package main
 
-import "testing"
+import (
+	"context"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
 
 // An episode whose title prints no number is the next after the highest
 // number printed by the episodes published before it, not its place in the
@@ -62,5 +71,130 @@ func TestBuildDatesAnEpisodeByTheChurchsDay(t *testing.T) {
 	}
 	if byNum[300] != "2025-06-30" {
 		t.Errorf("#300 dated %q, want 2025-06-30 (daylight time)", byNum[300])
+	}
+}
+
+// The 2026-12-01 refresh (de57e63): MznqGO5oI2U's date moved from 11-22 to
+// 11-30, so the unnumbered 11-26 video, numbered 482 after it, was numbered
+// 481 and two videos shared #481. A number once given to a video stays, and a
+// number a title prints is never given to another.
+func TestBuildKeepsANumberAndNeverGivesTwoVideosOne(t *testing.T) {
+	run1 := []Item{
+		{VideoID: "vZfcRe7Qz6c", Title: "Morning RePhil", Published: "2026-11-26T13:00:00Z"},
+		{VideoID: "MznqGO5oI2U", Title: "Morning RePhil #481", Published: "2026-11-22T13:00:00Z"},
+		{VideoID: "a1x_g9kP71M", Title: "Morning RePhil #480", Published: "2026-11-20T13:00:00Z"},
+	}
+	first := BuildWith(run1, nil)
+	known := map[string]int{}
+	for _, r := range first.Rephil {
+		known[r.URL[len(watchURL):]] = r.Number
+	}
+	if known["vZfcRe7Qz6c"] != 482 || known["MznqGO5oI2U"] != 481 {
+		t.Fatalf("first run numbers %v", known)
+	}
+	// Second run: YouTube now says MznqGO5oI2U was published on the 30th.
+	run2 := []Item{
+		{VideoID: "MznqGO5oI2U", Title: "Morning RePhil #481", Published: "2026-11-30T13:00:00Z"},
+		{VideoID: "vZfcRe7Qz6c", Title: "Morning RePhil", Published: "2026-11-26T13:00:00Z"},
+		{VideoID: "a1x_g9kP71M", Title: "Morning RePhil #480", Published: "2026-11-20T13:00:00Z"},
+	}
+	second := BuildWith(run2, known)
+	seen := map[int]string{}
+	for _, r := range second.Rephil {
+		id := r.URL[len(watchURL):]
+		if other, dup := seen[r.Number]; dup {
+			t.Errorf("%s and %s share #%d", other, id, r.Number)
+		}
+		seen[r.Number] = id
+		if known[id] != r.Number {
+			t.Errorf("%s was #%d, now #%d", id, known[id], r.Number)
+		}
+	}
+	if len(second.RepeatedNumbers) != 0 {
+		t.Errorf("repeated numbers %v", second.RepeatedNumbers)
+	}
+	// Without the earlier run's numbers (the file as de57e63 left it, the
+	// unnumbered video held as 481) the clash is still undone.
+	healed := BuildWith(run2, map[string]int{"vZfcRe7Qz6c": 481, "MznqGO5oI2U": 481})
+	byID := map[string]int{}
+	for _, r := range healed.Rephil {
+		byID[r.URL[len(watchURL):]] = r.Number
+	}
+	if byID["MznqGO5oI2U"] != 481 || byID["vZfcRe7Qz6c"] != 482 {
+		t.Errorf("healed numbers %v, want the title's 481 kept and the other 482", byID)
+	}
+}
+
+// MznqGO5oI2U's case: an episode's date is the title's own if it has one,
+// else the day it went live (liveStreamingDetails.actualStartTime), else the
+// day it was published.
+func TestBuildDatesAnEpisodeByTitleThenGoingLiveThenPublishing(t *testing.T) {
+	res := Build([]Item{
+		// Published (made public) on the 30th, but it went live on the 22nd.
+		{VideoID: "MznqGO5oI2U", Title: "Morning RePhil #481", Published: "2026-11-30T13:00:00Z", Started: "2026-11-22T14:00:00Z"},
+		{VideoID: "titleDate001", Title: "Morning RePhil #479 - November 13, 2026", Published: "2026-11-14T13:00:00Z", Started: "2026-11-14T12:00:00Z"},
+		{VideoID: "noStart00001", Title: "Morning RePhil #478", Published: "2026-11-10T13:00:00Z"},
+	})
+	by := map[string]string{}
+	for _, r := range res.Rephil {
+		by[r.URL[len(watchURL):]] = r.Date
+	}
+	if by["MznqGO5oI2U"] != "2026-11-22" {
+		t.Errorf("MznqGO5oI2U dated %q, want 2026-11-22 (went live)", by["MznqGO5oI2U"])
+	}
+	if by["titleDate001"] != "2026-11-13" {
+		t.Errorf("titled date: %q, want 2026-11-13", by["titleDate001"])
+	}
+	if by["noStart00001"] != "2026-11-10" {
+		t.Errorf("no start: %q, want 2026-11-10", by["noStart00001"])
+	}
+}
+
+// A run keeps the number the file already gave an unnumbered video (here
+// 999, not the 478 its place would give), dates the episodes by the day they
+// went live, asks videos.list for the Morning RePhil episodes alone, and
+// writes the report with the rows that have no preacher, as the hourly merge
+// does (de57e63 lost 123 lines of it).
+func TestRunKeepsNumbersAndReportsLikeTheHourlyMerge(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "sources", "brookfield-first")
+	rephil := filepath.Join(dir, "data", "morning-rephil.jsonl")
+	report := filepath.Join(out, "REPORT.md")
+	if err := os.MkdirAll(filepath.Dir(rephil), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"number":999,"title":"Morning RePhil","date":"2026-11-01","url":"https://www.youtube.com/watch?v=repHilNoNo1"}` + "\n"
+	if err := os.WriteFile(rephil, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var reqs []*http.Request
+	srv := fakeAPI(t, &reqs)
+	c := &Client{Base: srv.URL, Key: testKey, HTTP: srv.Client(), Gap: time.Nanosecond}
+	list := filepath.Join(out, "passages.tsv")
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(list, []byte("series\tdate\ttitle\tspeaker\tpassage\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(context.Background(), c, "@BrookfieldFirst", out, rephil, report, list, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(rephil)
+	if !strings.Contains(string(b), `"number":999,"title":"Morning RePhil","date":"2026-11-08"`) {
+		t.Errorf("the unnumbered video lost its number or kept a stale date:\n%s", b)
+	}
+	for _, r := range reqs {
+		if r.URL.Path != "/youtube/v3/videos" {
+			continue
+		}
+		ids := r.URL.Query().Get("id")
+		if strings.Contains(ids, "badRef000001") || !strings.Contains(ids, "repHil477A1") {
+			t.Errorf("videos.list asked for %q", ids)
+		}
+	}
+	rep, _ := os.ReadFile(report)
+	if !strings.Contains(string(rep), "- Rows with a preacher:") {
+		t.Errorf("REPORT.md lacks the rows-with-a-preacher list:\n%s", rep)
 	}
 }

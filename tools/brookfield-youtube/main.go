@@ -5,7 +5,8 @@
 //	YOUTUBE_API_KEY="$(mw secrets get youtube_api_key)" go run ./tools/brookfield-youtube
 //
 // It resolves the handle with channels.list, walks the channel's uploads
-// playlist with playlistItems.list (50 a page), one request at a time and a
+// playlist with playlistItems.list (50 a page), reads the start time of the
+// Morning RePhil episodes with videos.list, one request at a time and a
 // second apart, and keeps, for each video, only facts: its title as YouTube
 // prints it, its date, the preacher and the passage where the title or the
 // description names one, and the watch link. Nothing is downloaded: no video,
@@ -175,7 +176,34 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 	if err != nil {
 		return err
 	}
-	res := Build(items)
+	// The numbers the file gave each video before: a video keeps its number
+	// however the dates move.
+	kept, err := ReadRephil(rephilPath)
+	if err != nil {
+		return err
+	}
+	known := map[string]int{}
+	for _, k := range kept {
+		if k.URL != "" && k.Number > 0 {
+			known[strings.TrimPrefix(k.URL, watchURL)] = k.Number
+		}
+	}
+	// A Morning RePhil episode is dated by when it went live, which is read
+	// for these videos only.
+	var rephilIDs []string
+	for _, it := range items {
+		if it.VideoID != "" && rephilRE.MatchString(it.Title) {
+			rephilIDs = append(rephilIDs, it.VideoID)
+		}
+	}
+	starts, err := c.LiveStarts(ctx, rephilIDs)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		items[i].Started = starts[items[i].VideoID]
+	}
+	res := BuildWith(items, known)
 	res.Units = c.Units
 	res.Handle = handle
 	if listPath != "" {
@@ -184,6 +212,7 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 			return err
 		}
 		res.Merge = MergeList(res.Rows, l)
+		res.Merge.countRows(res.Rows)
 		res.recount()
 	}
 	// alt_url is written by tools/subsplash-links, not by this tool: a
@@ -205,10 +234,6 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 		if err := writeLine(&rows, r); err != nil {
 			return err
 		}
-	}
-	kept, err := ReadRephil(rephilPath)
-	if err != nil {
-		return err
 	}
 	res.Rephil = KeepRephil(res.Rephil, kept)
 	var rp bytes.Buffer
@@ -373,8 +398,22 @@ var (
 )
 
 // Build sorts the playlist's entries into sermons and Morning RePhil
-// episodes, oldest first.
-func Build(items []Item) *Result {
+// episodes, oldest first. See BuildWith.
+func Build(items []Item) *Result { return BuildWith(items, nil) }
+
+// BuildWith is Build, given the number each video id (a Morning RePhil
+// episode's) was given by an earlier run (known; nil for none).
+//
+// A number a title prints is the episode's. An episode whose title prints
+// none keeps the number it was given before, unless a title prints that
+// number or another episode keeps it; otherwise it is the next after the
+// highest number of the episodes before it, skipping every number a title
+// prints or an episode keeps, so no two videos share a number and a video's
+// number does not move with the others' dates (de57e63).
+//
+// An episode is dated by the day its title prints, else the day it went
+// live (Started), else the day it was published, and kept in that order.
+func BuildWith(items []Item, known map[string]int) *Result {
 	res := &Result{Seen: len(items), Published: map[string]string{}}
 	seen := map[string]bool{}
 	var kept []Item
@@ -392,11 +431,31 @@ func Build(items []Item) *Result {
 		}
 	}
 	sort.SliceStable(kept, func(i, j int) bool {
-		if kept[i].Published != kept[j].Published {
-			return kept[i].Published < kept[j].Published
+		if a, b := kept[i].Went(), kept[j].Went(); a != b {
+			return a < b
 		}
 		return kept[i].VideoID < kept[j].VideoID
 	})
+
+	// The numbers no new number may take: those a title prints, and those an
+	// unnumbered episode keeps (once, and not one a title prints).
+	reserved := map[int]bool{}
+	for _, it := range kept {
+		if rephilRE.MatchString(it.Title) {
+			if m := rephilNumRE.FindStringSubmatch(it.Title); m != nil {
+				n, _ := strconv.Atoi(m[1])
+				reserved[n] = true
+			}
+		}
+	}
+	keeps := map[string]int{}
+	for _, it := range kept {
+		n := known[it.VideoID]
+		if n > 0 && rephilRE.MatchString(it.Title) && rephilNumRE.FindStringSubmatch(it.Title) == nil && !reserved[n] {
+			keeps[it.VideoID] = n
+			reserved[n] = true
+		}
+	}
 
 	var dates []string
 	numbers := map[int]int{}
@@ -405,24 +464,38 @@ func Build(items []Item) *Result {
 		res.Published[it.VideoID] = it.Published
 		pubDate := datePart(it.Published)
 		if rephilRE.MatchString(it.Title) {
-			// A title that prints no number is the next after the highest
-			// number printed before it; with none before, its place in
-			// publish order (1 is the oldest).
-			n := highest + 1
-			if highest == 0 {
-				n = len(res.Rephil) + 1
+			epDate := pubDate
+			if d := datePart(it.Started); d != "" {
+				epDate = d
 			}
+			if d := titleDate(it.Title); d != "" {
+				epDate = d
+			}
+			// A title that prints no number keeps the number it had, else is
+			// the next after the highest number before it; with none before,
+			// its place in publish order (1 is the oldest). Never one that
+			// is another's.
+			var n int
 			if m := rephilNumRE.FindStringSubmatch(it.Title); m != nil {
 				n, _ = strconv.Atoi(m[1])
 			} else {
 				res.Unnumbered = append(res.Unnumbered, it.VideoID)
+				if n = keeps[it.VideoID]; n == 0 {
+					n = highest + 1
+					if highest == 0 {
+						n = len(res.Rephil) + 1
+					}
+					for reserved[n] || numbers[n] > 0 {
+						n++
+					}
+				}
 			}
 			if n > highest {
 				highest = n
 			}
 			numbers[n]++
-			res.Rephil = append(res.Rephil, RephilRow{Number: n, Title: it.Title, Date: pubDate, URL: watchURL + it.VideoID})
-			dates = append(dates, pubDate)
+			res.Rephil = append(res.Rephil, RephilRow{Number: n, Title: it.Title, Date: epDate, URL: watchURL + it.VideoID})
+			dates = append(dates, epDate)
 			continue
 		}
 		row := sources.Row{ID: it.VideoID, Title: it.Title, URL: watchURL + it.VideoID, Kind: ptr("link")}

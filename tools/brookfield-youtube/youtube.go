@@ -12,11 +12,13 @@ import (
 	"time"
 )
 
-// The YouTube Data API v3. Only two methods are called, both public-metadata
+// The YouTube Data API v3. Only three methods are called, both public-metadata
 // reads (no OAuth, no video, audio or caption is fetched):
 //
 //	channels.list       1 unit  (part=contentDetails, forHandle=@BrookfieldFirst)
 //	playlistItems.list  1 unit a page of up to 50 (part=snippet,contentDetails)
+//	videos.list         1 unit a call of up to 50 ids (part=liveStreamingDetails),
+//	                    for the Morning RePhil episodes only
 //
 // The costs are those of Google's reference pages for the two methods, read
 // on 2026-11-09 ("A call to this method has a quota cost of 1 unit").
@@ -49,6 +51,18 @@ type Item struct {
 	Title       string
 	Description string // read for a preacher and a passage; never written out
 	Published   string // RFC 3339, when the video was published
+	Started     string // RFC 3339, liveStreamingDetails.actualStartTime; empty for a video that was never live
+}
+
+// Went is the instant the video went live: its start as a live stream or
+// premiere when it has one, else when it was published. It is what orders
+// and dates a Morning RePhil episode, not the playlist's publish date, which
+// moves (MznqGO5oI2U was 11-22, then 11-30).
+func (it Item) Went() string {
+	if _, err := time.Parse(time.RFC3339, it.Started); err == nil {
+		return it.Started
+	}
+	return it.Published
 }
 
 func (c *Client) base() string {
@@ -214,4 +228,34 @@ func (c *Client) Uploads(ctx context.Context, playlist string) ([]Item, error) {
 		}
 		token = page.NextPageToken
 	}
+}
+
+// LiveStarts asks videos.list for the instant each video went live
+// (liveStreamingDetails.actualStartTime, RFC 3339), 50 ids a call, and
+// returns it by id. A video that was never live, or is not in the answer, has
+// no entry.
+func (c *Client) LiveStarts(ctx context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for len(ids) > 0 {
+		n := min(len(ids), pageSize)
+		q := url.Values{"part": {"liveStreamingDetails"}, "id": {strings.Join(ids[:n], ",")}, "maxResults": {fmt.Sprint(pageSize)}}
+		ids = ids[n:]
+		var page struct {
+			Items []struct {
+				ID                   string `json:"id"`
+				LiveStreamingDetails struct {
+					ActualStartTime string `json:"actualStartTime"`
+				} `json:"liveStreamingDetails"`
+			} `json:"items"`
+		}
+		if err := c.get(ctx, "videos", q, &page); err != nil {
+			return nil, err
+		}
+		for _, it := range page.Items {
+			if t := it.LiveStreamingDetails.ActualStartTime; t != "" {
+				out[it.ID] = t
+			}
+		}
+	}
+	return out, nil
 }

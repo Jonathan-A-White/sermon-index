@@ -5,9 +5,9 @@
 #
 # YouTube's Developer Policies (III.E.4) let this rig keep public API data for
 # 30 calendar days, then it must be deleted or refreshed. The Laptop's timer
-# sermon-index-brookfield-refresh.timer runs this every day at 18:00 UTC, so a
-# Morning RePhil episode (Mondays and Fridays) is listed the same day; a run
-# spends about 12 units of the API's 10,000 a day. By hand it is the same command.
+# sermon-index-brookfield-refresh.timer runs this every day at 18:00 UTC and on
+# Mondays and Fridays at 16:00 UTC too, so a Morning RePhil episode (Mondays
+# and Fridays) is listed by early afternoon; a run spends about 20 units of the API's 10,000 a day. By hand it is the same command.
 #
 # What it does, in order:
 #   1. checks the checkout is on the branch (REFRESH_BRANCH, default main), that
