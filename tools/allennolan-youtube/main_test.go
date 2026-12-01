@@ -371,6 +371,9 @@ func TestBuildMakesOneRowAVideoOfBookPlaylistsOnly(t *testing.T) {
 		// The named series: the passage may be in any book.
 		"oliAAAAAA01": {"Matt.24.3", "2023-06-09"},
 		"oliAAAAAA02": {"Dan.9.26-Dan.9.27", "2023-08-09"},
+		// With no passage of its own, a video of it is on the series text.
+		"oliAAAAAA03": {"Matt.24", ""},
+		"oliAAAAAA04": {"Matt.24", ""},
 	}
 	if len(res.Rows) != len(want) {
 		t.Errorf("%d rows, want %d", len(res.Rows), len(want))
@@ -384,7 +387,7 @@ func TestBuildMakesOneRowAVideoOfBookPlaylistsOnly(t *testing.T) {
 		if r.Ref == nil || *r.Ref != w.ref {
 			t.Errorf("%s: ref %v, want %s", r.ID, r.Ref, w.ref)
 		}
-		if r.Date == nil || *r.Date != w.date {
+		if w.date != "" && (r.Date == nil || *r.Date != w.date) {
 			t.Errorf("%s: date %v, want %s", r.ID, r.Date, w.date)
 		}
 		if r.URL != "https://www.youtube.com/watch?v="+r.ID {
@@ -416,7 +419,7 @@ func TestBuildMakesOneRowAVideoOfBookPlaylistsOnly(t *testing.T) {
 	for _, s := range res.Skipped {
 		skipped[s.ID] = s.Why
 	}
-	for _, id := range []string{"genAAAAAA01", "genAAAAAA02", "revAAAAAA04", "oliAAAAAA03", "oliAAAAAA04"} {
+	for _, id := range []string{"genAAAAAA01", "genAAAAAA02", "revAAAAAA04"} {
 		if !strings.Contains(skipped[id], "no passage") {
 			t.Errorf("%s skipped for %q, want no passage", id, skipped[id])
 		}
@@ -424,14 +427,14 @@ func TestBuildMakesOneRowAVideoOfBookPlaylistsOnly(t *testing.T) {
 	if !strings.Contains(skipped["genAAAAAA04"], "private") {
 		t.Errorf("the private video skipped for %q", skipped["genAAAAAA04"])
 	}
-	if len(res.Skipped) != 6 {
-		t.Errorf("%d skipped, want 6: %v", len(res.Skipped), res.Skipped)
+	if len(res.Skipped) != 4 {
+		t.Errorf("%d skipped, want 4: %v", len(res.Skipped), res.Skipped)
 	}
 	if res.Videos-res.Private() != 21 {
 		t.Errorf("listable videos %d, want 21", res.Videos-res.Private())
 	}
-	if s := res.Share(); s < 0.75 || s > 0.78 {
-		t.Errorf("share with a passage %.2f, want 16 of 21", s)
+	if s := res.Share(); s < 0.85 || s > 0.87 {
+		t.Errorf("share with a passage %.2f, want 18 of 21", s)
 	}
 	if res.First != "2019-12-14" || res.Last != "2025-07-18" {
 		t.Errorf("dates %s to %s", res.First, res.Last)
@@ -474,8 +477,8 @@ func TestRowsPassTheSourceChecker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(rows), "\n"); n != 16 {
-		t.Errorf("%d lines in rows.jsonl, want 16", n)
+	if n := strings.Count(string(rows), "\n"); n != 18 {
+		t.Errorf("%d lines in rows.jsonl, want 18", n)
 	}
 	if strings.Contains(strings.ToLower(string(rows)), "subsplash") {
 		t.Error("a row names Subsplash")
@@ -545,8 +548,8 @@ func TestReportNamesEachPlaylistAndCountsEveryVideo(t *testing.T) {
 	for _, want := range []string{
 		"PLgen", "Book of Genesis Bible Study", "PLrev5", `Revelation Chapter 5 \| Allen Nolan`, "PLisa",
 		"Videos found: 22",
-		"Rows written: 16",
-		"Skipped: 6",
+		"Rows written: 18",
+		"Skipped: 4",
 		"no passage",
 		"private",
 		"III.E",
@@ -663,7 +666,7 @@ func TestRunReadsTheChannelAndWritesTheSource(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(stdout.String(), "rows 16") {
+	if !strings.Contains(stdout.String(), "rows 18") {
 		t.Errorf("summary %q", stdout.String())
 	}
 	md, err := os.ReadFile(filepath.Join(out, "REPORT.md"))
@@ -714,19 +717,42 @@ func TestVideoRefOfANamedSeriesMayBeInAnyBook(t *testing.T) {
 	}
 }
 
+func TestVideoRefOfANamedSeriesWithATextFallsBackToIt(t *testing.T) {
+	s := Series{Named: true, Text: "Matt.24"}
+	tests := []struct {
+		name, title, desc, ref, from string
+	}{
+		{"no passage of its own gets the series text", "Jesus and the Fig Tree: End Times According to Jesus 5", "Only Isaiah 26 is named, and Part 3.", "Matt.24", fromSeriesText},
+		{"nothing named gets the series text", "The Rapture", "Join us.", "Matt.24", fromSeriesText},
+		{"verses in the title are kept", "The Antichrist (Daniel 9:26-27): Olivet Discourse 6", "See Matthew 24:3.", "Dan.9.26-Dan.9.27", fromSeriesTitle},
+		{"verses in the description are kept", "The Olivet Discourse 1", "Read Matthew 24:3 first.", "Matt.24.3", fromSeriesDescription},
+	}
+	for _, tc := range tests {
+		ref, from := VideoRef(Item{Title: tc.title, Description: tc.desc}, s)
+		if ref != tc.ref || from != tc.from {
+			t.Errorf("%s: gives %q (%s), want %q (%s)", tc.name, ref, from, tc.ref, tc.from)
+		}
+	}
+	// The allowlisted End Times series carries Matthew 24.
+	got, ok := NamedSeries(Playlist{ID: "x", Title: "The End Times According to Jesus: The Olivet Discourse | Allen Nolan"})
+	if !ok || got.Text != "Matt.24" {
+		t.Errorf("the End Times series has text %q (found %v), want Matt.24", got.Text, ok)
+	}
+	// A series text is the weakest place a passage comes from: a video in two
+	// playlists keeps a better one.
+	if rank(fromSeriesText) <= 0 || rank(fromSeriesText) >= rank(fromDescription) {
+		t.Errorf("rank of the series text %d, of a description %d", rank(fromSeriesText), rank(fromDescription))
+	}
+}
+
 func TestBuildReadsTheNamedSeriesLikeABookPlaylist(t *testing.T) {
 	res := fixtureResult(t)
 	if len(res.Named) != 1 {
 		t.Fatalf("%d named series, want 1", len(res.Named))
 	}
 	n := res.Named[0]
-	if n.ID != "PLolive" || n.Videos != 4 || n.Rows != 2 || len(n.Skipped) != 2 {
-		t.Errorf("named series %s: %d videos, %d rows, %d skipped; want PLolive 4, 2, 2", n.ID, n.Videos, n.Rows, len(n.Skipped))
-	}
-	for _, s := range n.Skipped {
-		if !strings.Contains(s.Why, "no passage") {
-			t.Errorf("%s skipped for %q", s.ID, s.Why)
-		}
+	if n.ID != "PLolive" || n.Videos != 4 || n.Rows != 4 || len(n.Skipped) != 0 {
+		t.Errorf("named series %s: %d videos, %d rows, %d skipped; want PLolive 4, 4, 0", n.ID, n.Videos, n.Rows, len(n.Skipped))
 	}
 	for _, s := range res.Series {
 		if s.Named {
@@ -734,6 +760,16 @@ func TestBuildReadsTheNamedSeriesLikeABookPlaylist(t *testing.T) {
 		}
 	}
 	for _, r := range res.Rows {
+		switch r.ID {
+		case "oliAAAAAA02":
+			if r.Ref == nil || *r.Ref != "Dan.9.26-Dan.9.27" {
+				t.Errorf("row with its own passage: %+v", r)
+			}
+		case "oliAAAAAA03", "oliAAAAAA04":
+			if r.Ref == nil || *r.Ref != "Matt.24" || r.Notes == nil || !strings.Contains(*r.Notes, "series text") {
+				t.Errorf("row on the series text: %+v", r)
+			}
+		}
 		if r.ID == "oliAAAAAA01" {
 			if r.Ref == nil || *r.Ref != "Matt.24.3" || *r.Preacher != "Allen Nolan" || r.URL != "https://www.youtube.com/watch?v=oliAAAAAA01" {
 				t.Errorf("row %+v", r)
@@ -744,7 +780,7 @@ func TestBuildReadsTheNamedSeriesLikeABookPlaylist(t *testing.T) {
 		}
 	}
 	md := res.Markdown()
-	for _, want := range []string{"## Named series", "`PLolive`", "The End Times According to Jesus", "oliAAAAAA03", "no passage"} {
+	for _, want := range []string{"## Named series", "`PLolive`", "The End Times According to Jesus", "Series text: Matt.24; rows on their own passage: 2, rows on the series text: 2", "series text"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("REPORT.md lacks %q", want)
 		}

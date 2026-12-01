@@ -45,6 +45,7 @@ func (r *Result) Markdown() string {
 		w("  - the one passage of the book the description names: %d\n", r.By[fromDescription])
 		w("  - named series: passage in the video's title (verses): %d\n", r.By[fromSeriesTitle])
 		w("  - named series: first passage with verses in the description: %d\n", r.By[fromSeriesDescription])
+		w("  - named series: the series text, for a video with no passage of its own: %d\n", r.By[fromSeriesText])
 	}
 	noPassage := len(r.Skipped) - r.Private()
 	w("- Skipped: %d (every video of a book playlist is a row or is counted here)\n", len(r.Skipped))
@@ -80,15 +81,22 @@ func (r *Result) Markdown() string {
 		w("\n")
 	}
 
-	w("## Named series\n\nTopical series of the channel that the tool is told to read like a book playlist, except that a passage may be in any book (the allowlist is `namedSeriesList` in `build.go`): the passage is the first one with verses in the video's title, else the first one with verses in its description outside a line of timestamps; a chapter alone, a part number or nothing is no passage, and the video is skipped and counted. The playlists are found by title on the channel through the API; no allennolan.com or Subsplash page is read.\n\n")
+	w("## Named series\n\nTopical series of the channel that the tool is told to read like a book playlist, except that a passage may be in any book (the allowlist is `namedSeriesList` in `build.go`): the passage is the first one with verses in the video's title, else the first one with verses in its description outside a line of timestamps, else the series text when the series has one (marked \"series text\" in the row's note); a chapter alone, a part number or nothing is no passage, and a video of a series with no text is skipped and counted. The playlists are found by title on the channel through the API; no allennolan.com or Subsplash page is read.\n\n")
 	for _, n := range namedSeriesList {
-		w("Searched the %d playlists of the channel for a title matching `%s` (%s).\n\n", r.Playlists, n.Match.String(), n.Name)
+		w("Searched the %d playlists of the channel for a title matching `%s` (%s)", r.Playlists, n.Match.String(), n.Name)
+		if n.Text != "" {
+			w("; series text %s", n.Text)
+		}
+		w(".\n\n")
 	}
 	if len(r.Named) == 0 {
 		w("No playlist of the channel matched, so no row of a named series was written.\n\n")
 	}
 	for _, n := range r.Named {
 		w("### `%s` %s\n\n- Playlist id: `%s`\n- Videos: %d\n- Rows: %d\n- Skipped: %d\n", n.ID, escapeCell(n.Title), n.ID, n.Videos, n.Rows, len(n.Skipped))
+		if n.Text != "" {
+			w("- Series text: %s; rows on their own passage: %d, rows on the series text: %d\n", n.Text, n.OwnRows, n.TextRows)
+		}
 		for _, x := range n.Skipped {
 			w("  - `%s` %q: %s\n", x.ID, x.Title, x.Why)
 		}

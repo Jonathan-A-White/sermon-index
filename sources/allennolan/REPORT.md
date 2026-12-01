@@ -9,23 +9,24 @@ Written by `go run ./tools/allennolan-youtube` from the YouTube Data API v3 (cha
 - Playlists of the channel: 163; **book playlists** (named by a Bible book, or a chapter of one): 33; left out although their title names a book: 7; **named series** (see below): 1; the rest (topical, one-off, year, podcast, shorts and clip lists): 122
 - Playlist entries read: 321 (a video in two playlists is read twice and counted once below)
 - Videos found: 258
-- Rows written: 118, in `rows.jsonl`
+- Rows written: 134, in `rows.jsonl`
   - passage in the video's title (verses): 32
   - chapter in the video's title, in a playlist of chapters: 18
   - the chapter(s) the playlist's own title names: 49
   - the one passage of the book the description names: 17
   - named series: passage in the video's title (verses): 0
   - named series: first passage with verses in the description: 2
-- Skipped: 140 (every video of a book playlist is a row or is counted here)
-  - no passage: 140
+  - named series: the series text, for a video with no passage of its own: 16
+- Skipped: 124 (every video of a book playlist is a row or is counted here)
+  - no passage: 124
   - private or deleted: 0
-- Share of the listed videos with a passage: 46% (118 of 258)
+- Share of the listed videos with a passage: 52% (134 of 258)
 - Date range: 2018-11-13 to 2025-10-22
 - Quota used: 41 units (1 channels.list, 40 playlists.list and playlistItems.list, 1 unit each; the daily allowance is 10,000)
 
 ## Stop rule
 
-If fewer than 30% of the videos of the book playlists and named series carry a passage the tool can read, it writes this report and no rows. It did not apply: 46% of 258 videos carry one.
+If fewer than 30% of the videos of the book playlists and named series carry a passage the tool can read, it writes this report and no rows. It did not apply: 52% of 258 videos carry one.
 
 ## Book playlists
 
@@ -81,32 +82,17 @@ Their title names a book but says nothing of a study of it, so they are topical 
 
 ## Named series
 
-Topical series of the channel that the tool is told to read like a book playlist, except that a passage may be in any book (the allowlist is `namedSeriesList` in `build.go`): the passage is the first one with verses in the video's title, else the first one with verses in its description outside a line of timestamps; a chapter alone, a part number or nothing is no passage, and the video is skipped and counted. The playlists are found by title on the channel through the API; no allennolan.com or Subsplash page is read.
+Topical series of the channel that the tool is told to read like a book playlist, except that a passage may be in any book (the allowlist is `namedSeriesList` in `build.go`): the passage is the first one with verses in the video's title, else the first one with verses in its description outside a line of timestamps, else the series text when the series has one (marked "series text" in the row's note); a chapter alone, a part number or nothing is no passage, and a video of a series with no text is skipped and counted. The playlists are found by title on the channel through the API; no allennolan.com or Subsplash page is read.
 
-Searched the 163 playlists of the channel for a title matching `(?i)end times according to jesus|olivet` (The End Times According to Jesus: The Olivet Discourse).
+Searched the 163 playlists of the channel for a title matching `(?i)end times according to jesus|olivet` (The End Times According to Jesus: The Olivet Discourse); series text Matt.24.
 
 ### `PLaPig5gEoOs1rat3BDY5WLgEh-Q2M8xFD` The End Times According to Jesus: The Olivet Discourse \| Allen Nolan
 
 - Playlist id: `PLaPig5gEoOs1rat3BDY5WLgEh-Q2M8xFD`
 - Videos: 18
-- Rows: 2
-- Skipped: 16
-  - `MOjKmj36Xcg` "The Rapture Prophecy: The Olivet Discourse 2 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-  - `Eah6_m24sEg` "The Rapture Debate: Did Jesus Teach It? Olivet Discourse 3": no passage: its title and description name none the tool can read
-  - `XjKHdPI5oXU` "The Role of Israel in the End Times | What Jesus Actually Said": no passage: its title and description name none the tool can read
-  - `j1rwmiuwxG4` "Jesus and the Fig Tree: End Times According to Jesus 5 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-  - `FIaVp4BS03s` "The Antichrist: Jesus and the End Times Bible Study 6 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-  - `3_jiS-xP18U` "What Did Jesus Really Say About the Rapture? Olivet Discourse 8": no passage: its title and description name none the tool can read
-  - `tAp0E8ovn9U` "Jesus Predicted These Signs Before His Return | Olivet Discourse 9": no passage: its title and description name none the tool can read
-  - `YCmynLWrDVU` "The Olivet Discourse: Jesus' Complete Warning About the End Times | Olivet Discourse 10": no passage: its title and description name none the tool can read
-  - `AW2dZ6oQ0_c` "5 Things Jesus Predicted For The End Times That Are Happening Now": no passage: its title and description name none the tool can read
-  - `EH2dOC2Bxco` "Abomination of Desolation: Jesus and the End Times Bible Study 12 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-  - `xH3d9X1Gj2I` "What Did Jesus Say About False Prophets? Jesus End Times Bible Study 13 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-  - `7DzweA9VbLQ` "Moses and Petra End Times: Jesus End Times Bible Study 14 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-  - `3Rajh1ZICkc` "When Will Jesus Come Back? Jesus and the End Times Bible Study 15 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-  - `fp40IdSBnLI` "The Dragon of the End Times: Jesus and the End Times Bible Study 16 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-  - `1KndLghfpDg` "When Jesus Cursed Them: Jesus and the End Times Bible Study 17 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-  - `pokppwOCFck` "Jesus and the End of the World | Jesus End Times 18 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
+- Rows: 18
+- Skipped: 0
+- Series text: Matt.24; rows on their own passage: 2, rows on the series text: 16
 
 ## What was skipped
 
@@ -123,25 +109,9 @@ The passage rules are conservative: a verse in the title is read; a bare chapter
 - `djweo-IBjhI` "Exodus: Biblical Principles and Amazing Facts | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
 - `RoJVzRclCi8` "3 Must Know Facts About Jesus: The Word 2 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
 - `8miQag-Sr1Q` "Essential Biblical Wisdom: Book of Proverbs Bible Study | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-- `AW2dZ6oQ0_c` "5 Things Jesus Predicted For The End Times That Are Happening Now": no passage: its title and description name none the tool can read
 - `hXABIzBTXLU` "666 Means This—Not What You've Been Taught": no passage: its title and description name none the tool can read
 - `8RqbI8i0W5w` "Why the Reformation Period Matters to You | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
 - `HEnY1RcthnM` "Synagogue of Satan Exposed | End Times Prophecy Decoded": no passage: its title and description name none the tool can read
-- `MOjKmj36Xcg` "The Rapture Prophecy: The Olivet Discourse 2 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-- `Eah6_m24sEg` "The Rapture Debate: Did Jesus Teach It? Olivet Discourse 3": no passage: its title and description name none the tool can read
-- `XjKHdPI5oXU` "The Role of Israel in the End Times | What Jesus Actually Said": no passage: its title and description name none the tool can read
-- `j1rwmiuwxG4` "Jesus and the Fig Tree: End Times According to Jesus 5 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-- `FIaVp4BS03s` "The Antichrist: Jesus and the End Times Bible Study 6 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-- `3_jiS-xP18U` "What Did Jesus Really Say About the Rapture? Olivet Discourse 8": no passage: its title and description name none the tool can read
-- `tAp0E8ovn9U` "Jesus Predicted These Signs Before His Return | Olivet Discourse 9": no passage: its title and description name none the tool can read
-- `YCmynLWrDVU` "The Olivet Discourse: Jesus' Complete Warning About the End Times | Olivet Discourse 10": no passage: its title and description name none the tool can read
-- `EH2dOC2Bxco` "Abomination of Desolation: Jesus and the End Times Bible Study 12 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-- `xH3d9X1Gj2I` "What Did Jesus Say About False Prophets? Jesus End Times Bible Study 13 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-- `7DzweA9VbLQ` "Moses and Petra End Times: Jesus End Times Bible Study 14 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-- `3Rajh1ZICkc` "When Will Jesus Come Back? Jesus and the End Times Bible Study 15 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-- `fp40IdSBnLI` "The Dragon of the End Times: Jesus and the End Times Bible Study 16 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-- `1KndLghfpDg` "When Jesus Cursed Them: Jesus and the End Times Bible Study 17 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
-- `pokppwOCFck` "Jesus and the End of the World | Jesus End Times 18 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
 - `h-Aq0xHQnUI` "In-Depth Genesis Bible Study: Book of Genesis Explained | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read
 - `_wOP6fjN7Cs` "Young Earth or Old Earth? Here's What the Bible Says | Genesis Study 2": no passage: its title and description name none the tool can read
 - `_7dSKtSX_64` "Does the Bible Contradict Science? | Book of Genesis Bible Study 3 | Pastor Allen Nolan Sermon": no passage: its title and description name none the tool can read

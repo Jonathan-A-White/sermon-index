@@ -1,4 +1,4 @@
-# Pastor Allen Nolan's book-by-book preaching: 118 videos of the playlists of his YouTube
+# Pastor Allen Nolan's book-by-book preaching: 134 videos of the playlists of his YouTube
 # channel @allennolan that are named by a Bible book, written by
 #
 #   YOUTUBE_API_KEY="$(mw secrets get youtube_api_key)" go run ./tools/allennolan-youtube
@@ -9,8 +9,8 @@
 # no audio, no caption. No Subsplash or allennolan.com page was read.
 #
 # What the tool counted (REPORT.md lists what it could not sort):
-#   33 book playlists, 258 videos found, 118 rows (each with a passage),
-#   140 skipped, dates 2018-11-13 to 2025-10-22.
+#   33 book playlists, 258 videos found, 134 rows (each with a passage),
+#   124 skipped, dates 2018-11-13 to 2025-10-22.
 #
 # The licence below is YouTube API Services Developer Policies, section III.E,
 # "Handling YouTube Data and Content" (the page last updated 2026-11-06 UTC),
