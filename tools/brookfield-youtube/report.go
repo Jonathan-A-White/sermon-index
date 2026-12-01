@@ -59,7 +59,7 @@ func (r *Result) Markdown() string {
 	if len(r.Unnumbered) == 0 {
 		w(".\n")
 	} else {
-		w(". Each is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:\n")
+		w(". Each keeps the number an earlier run gave it (the number the file holds for its video), else is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:\n")
 		for _, id := range r.Unnumbered {
 			n := 0
 			for _, x := range r.Rephil {
