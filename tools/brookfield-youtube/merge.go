@@ -595,3 +595,33 @@ func (m *Merge) countRows(rows []sources.Row) {
 		}
 	}
 }
+
+// ReadRowDates reads the date each row of rows.jsonl holds, by row id; a
+// missing file holds none. A row's date is kept from run to run because a
+// video's publishedAt moves when it is made public later.
+func ReadRowDates(path string) (map[string]string, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	dates := map[string]string{}
+	for i, line := range bytes.Split(b, []byte("\n")) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		var r struct {
+			ID   string  `json:"id"`
+			Date *string `json:"date"`
+		}
+		if err := json.Unmarshal(line, &r); err != nil {
+			return nil, fmt.Errorf("%s:%d: %v (the dates of its rows would be lost)", path, i+1, err)
+		}
+		if r.Date != nil && r.ID != "" && *r.Date != "" {
+			dates[r.ID] = *r.Date
+		}
+	}
+	return dates, nil
+}

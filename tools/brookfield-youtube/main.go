@@ -203,7 +203,13 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 	for i := range items {
 		items[i].Started = starts[items[i].VideoID]
 	}
-	res := BuildWith(items, known)
+	// The dates the file gave each sermon before: a sermon keeps its date
+	// however its publishedAt moves.
+	rowDates, err := ReadRowDates(filepath.Join(out, "rows.jsonl"))
+	if err != nil {
+		return err
+	}
+	res := BuildWith(items, known, rowDates)
 	res.Units = c.Units
 	res.Handle = handle
 	if listPath != "" {
@@ -399,7 +405,7 @@ var (
 
 // Build sorts the playlist's entries into sermons and Morning RePhil
 // episodes, oldest first. See BuildWith.
-func Build(items []Item) *Result { return BuildWith(items, nil) }
+func Build(items []Item) *Result { return BuildWith(items, nil, nil) }
 
 // BuildWith is Build, given the number each video id (a Morning RePhil
 // episode's) was given by an earlier run (known; nil for none).
@@ -413,7 +419,12 @@ func Build(items []Item) *Result { return BuildWith(items, nil) }
 //
 // An episode is dated by the day its title prints, else the day it went
 // live (Started), else the day it was published, and kept in that order.
-func BuildWith(items []Item, known map[string]int) *Result {
+//
+// A sermon row is dated by the day its title prints, else the date the file
+// already holds for its video id (rowDates; nil for none), else the day it
+// was published: publishedAt moves when a video is made public later, and a
+// row's date does not move with it.
+func BuildWith(items []Item, known map[string]int, rowDates map[string]string) *Result {
 	res := &Result{Seen: len(items), Published: map[string]string{}}
 	seen := map[string]bool{}
 	var kept []Item
@@ -500,6 +511,9 @@ func BuildWith(items []Item, known map[string]int) *Result {
 		}
 		row := sources.Row{ID: it.VideoID, Title: it.Title, URL: watchURL + it.VideoID, Kind: ptr("link")}
 		date := pubDate
+		if d := rowDates[it.VideoID]; d != "" {
+			date = d
+		}
 		if d := titleDate(it.Title); d != "" {
 			date = d
 			res.TitleDates++
