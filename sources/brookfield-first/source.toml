@@ -10,7 +10,7 @@
 # What the tool counted (REPORT.md lists what it could not sort):
 #   529 videos seen, 357 sermons, 238 with a preacher, 344 with a passage
 #   (2 of them series, matched by no passage), 226 Morning RePhil episodes
-#   (in data/morning-rephil.jsonl, not here), dates 2020-03-15 to 2026-11-30.
+#   (in data/morning-rephil.jsonl, not here), dates 2020-03-15 to 2026-12-03.
 #   344 of them carry the title, preacher and passage of the church's own list
 #   (passages.tsv, merged by date; see REPORT.md).
 #
