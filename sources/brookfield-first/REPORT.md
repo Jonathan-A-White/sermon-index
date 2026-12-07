@@ -6,14 +6,14 @@ Written by `go run ./tools/brookfield-youtube` from the YouTube Data API v3 (cha
 
 ## Counts
 
-- Videos seen: 529 (the entries of the channel's uploads playlist)
+- Videos seen: 531 (the entries of the channel's uploads playlist)
 - Skipped: 0
-- Sermons: 357 (every video that is not a Morning RePhil), in `rows.jsonl`
+- Sermons: 358 (every video that is not a Morning RePhil), in `rows.jsonl`
   - with a preacher: 238
-  - with a passage: 344 (series among them: 2, each a text over more than 3 chapters, kept with its first chapter and matched by no passage)
+  - with a passage: 345 (series among them: 2, each a text over more than 3 chapters, kept with its first chapter and matched by no passage)
   - with neither: 11
-- Morning RePhil episodes: 226, in `data/morning-rephil.jsonl`
-- Date range: 2020-03-15 to 2026-12-03
+- Morning RePhil episodes: 227, in `data/morning-rephil.jsonl`
+- Date range: 2020-03-15 to 2026-12-07
 - Quota used: 16 units (channels.list, playlistItems.list and videos.list, 1 unit a call; the daily allowance is 10,000)
 
 ## Dates
@@ -23,12 +23,13 @@ A row's date is the day its title prints ("August 23, 2020"), which is the Sunda
 ## What was not sorted
 
 - **Videos kept with no passage and no preacher: 11.** Most are whole services ("Online Service | October 25, 2026") whose title and description name neither. They are listed by title and date, found by search, and matched by no passage.
-- **Videos with a passage but no preacher: 108; with a preacher but no passage: 2.**
+- **Videos with a passage but no preacher: 109; with a preacher but no passage: 2.**
 - **Descriptions that print a sermon title: 26.** The title of the sermon is not kept (the story keeps only the video's own title, and the licence note keeps description text out); the preacher and the passage beside it are.
 - **Passages the book table refuses: 0**.
 - **Entries skipped: 0** (none was private, deleted or listed twice).
-- **Morning RePhil episodes whose title carries no number: 1**. Each keeps the number an earlier run gave it (the number the file holds for its video), else is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:
+- **Morning RePhil episodes whose title carries no number: 2**. Each keeps the number an earlier run gave it (the number the file holds for its video), else is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:
   - `_54MiJqRXz8`: number 482
+  - `ENUf1-eYYRM`: number 483
 
 ## The church's list
 
@@ -39,7 +40,7 @@ A row's date is the day its title prints ("August 23, 2020"), which is the Sunda
 - Of them from the Governor's messages: 65
 - Of them from the notes mails: 111
 - Of them from the church's app, through the Governor's browser: 137
-- Rows with a preacher: 238 of 357. The mails name no speaker and the YouTube titles and descriptions name none beyond those already read, so the other 119 have none; nothing is guessed from who usually preaches:
+- Rows with a preacher: 238 of 358. The mails name no speaker and the YouTube titles and descriptions name none beyond those already read, so the other 120 have none; nothing is guessed from who usually preaches:
   - `gcvih2LjlnM` 2020-12-25, Brookfield First - Christmas Eve Online 2020
   - `tzrSm1iRQHY` 2022-04-15, Brookfield First - Online Service | Good Friday 2022
   - `vj7heoop0-s` 2022-04-17, Brookfield First - Online Service | Easter 2022
@@ -159,6 +160,7 @@ A row's date is the day its title prints ("August 23, 2020"), which is the Sunda
   - `QYbJqGWgXnc` 2026-11-16, Why the Mission Cannot Wait | Revelation 5:9-10 | Pastor Phil Morgan
   - `HNtqweEIBpI` 2026-11-22, How to Be a Mat Carrier | Mark 2:1-12 | Pastor Sam Morgan
   - `mnJotMlsnOE` 2026-11-30, The Hidden Star | Numbers 24:15-17 | Pastor Phil Morgan
+  - `j7h6eUoo5S8` 2026-12-07, The Hidden Glory | Haggai 2:1-9 | Pastor Sam Morgan
 - Not merged: 0.
 - Unsure, left out of the list and never merged: 2:
   - 2026-10-04 "When the Man Comes Around" (Sam Morgan, 2 Peter 2:4-10): its range overlaps the other unsure sermon's at 2 Peter 2:10, so neither is certain; not merged.
