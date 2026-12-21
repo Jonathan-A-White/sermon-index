@@ -788,6 +788,26 @@ func TestRefreshRefusesAShrunkList(t *testing.T) {
 	}
 }
 
+// The unit's OnFailure= mail carries the last 20 lines of the unit's journal
+// (mw doctor unit-failed), and the load that follows a refusal can print more
+// than that, so the refusal and both counts are said again in the run's last
+// line, the one the mail cannot miss.
+func TestRefreshRefusalIsTheLastLineOfTheRun(t *testing.T) {
+	r := newRefreshRig(t)
+	r.bigBaseline()
+	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH=ok", "FAKE_ALLEN_N=100", "FAKE_REPHIL_N=100", "FAKE_ROWS_N=52", "FAKE_MERGED=90")
+	if code == 0 {
+		t.Fatalf("exit 0 though the list shrank:\n%s", out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	last := lines[len(lines)-1]
+	for _, want := range []string{"100 -> 52", "sources/brookfield-first/rows.jsonl", "not committed"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("the last line does not hold %q:\n%s", want, last)
+		}
+	}
+}
+
 // A normal run, which loses a row or two (a video made private) and gains
 // others, still commits.
 func TestRefreshWithASmallDropStillCommits(t *testing.T) {
