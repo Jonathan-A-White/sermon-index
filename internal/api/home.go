@@ -20,7 +20,7 @@ var homeRoutes = []struct{ Path, What string }{
 	{"/v1/themes", "topics that treat a passage (?ref=)"},
 	{"/v1/search", "sermons by words (?q=)"},
 	{"/v1/text", "the words of a public-domain text sermon (?id=)"},
-	{"/v1/rephil", "the Morning RePhil devotional episodes, oldest first"},
+	{"/v1/rephil", "kept for older apps; answers an empty list"},
 }
 
 var homeTmpl = template.Must(template.New("home").Parse(`<!doctype html>

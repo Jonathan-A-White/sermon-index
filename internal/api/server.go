@@ -44,8 +44,9 @@ type Config struct {
 	TextFetch func(ctx context.Context, url string) ([]byte, error)
 	TextDelay time.Duration
 
-	// /v1/rephil (rephil.go): the file of Morning RePhil episodes
-	// (data/morning-rephil.jsonl), read on every request; empty answers 503.
+	// /v1/rephil (rephil.go), kept for the apps that still ask: a file of
+	// episodes read on every request; empty, or a file that is missing,
+	// answers [].
 	RephilFile string
 }
 

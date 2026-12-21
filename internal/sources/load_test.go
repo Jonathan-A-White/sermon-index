@@ -1432,3 +1432,104 @@ func TestLoadTopics(t *testing.T) {
 		t.Errorf("after the topics left the file: %v, want none", got)
 	}
 }
+
+// A source whose directory is gone from the root is taken out of the
+// database by --all, with its sermons, passages and topic links, and the
+// sources still there are left as they were.
+func TestLoadAllRemovesASourceNoLongerUnderTheRoot(t *testing.T) {
+	ctx := context.Background()
+	db := migrated(t)
+	root := t.TempDir()
+	mk := func(id string) {
+		dir := filepath.Join(root, id)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		toml := strings.Replace(goodToml, `id = "demo"`, `id = "`+id+`"`, 1)
+		rows := goodRow + "\n" + `{"id": "2", "title": "Two", "ref": "Rom.8.1", "url": "https://example.org/2"}` + "\n"
+		files := map[string]string{"source.toml": toml, "rows.jsonl": rows,
+			"sermon-topics.jsonl": `{"row": "1", "theme": "themes-demo", "topic": "grace"}` + "\n"}
+		for name, body := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mk("stays")
+	mk("goes")
+	// The topic links name a theme source beside the directories.
+	if err := os.CopyFS(filepath.Join(root, "themes-demo"), os.DirFS("../../sources/_fixtures/themes-demo")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadAll(ctx, db, root); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"stays", "goes"} {
+		if n := count(t, db, "select count(*) from sermons where source_id = $1", id); n != 2 {
+			t.Fatalf("%s: %d sermons after the first load, want 2", id, n)
+		}
+		if n := count(t, db, "select count(*) from sermon_topics where source_id = $1", id); n != 1 {
+			t.Fatalf("%s: %d topic links after the first load, want 1", id, n)
+		}
+	}
+	passages := count(t, db, "select count(*) from sermon_passages where source_id = 'stays'")
+
+	if err := os.RemoveAll(filepath.Join(root, "goes")); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := LoadAll(ctx, db, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	for _, c := range cs {
+		said = append(said, c.String())
+	}
+	want := []string{"stays: 2 rows, 2 passages, 1 topic links, 0 removed",
+		"themes-demo: 4 topics, 2 parts, 8 links, 0 removed",
+		"goes: no longer under the sources directory; removed from the database"}
+	if !reflect.DeepEqual(said, want) {
+		t.Errorf("LoadAll said %q, want %q", said, want)
+	}
+	for _, table := range []string{"sources", "sermons", "sermon_passages", "sermon_topics"} {
+		col := "source_id"
+		if table == "sources" {
+			col = "id"
+		}
+		if n := count(t, db, "select count(*) from "+table+" where "+col+" = 'goes'"); n != 0 {
+			t.Errorf("%d rows of the removed source are left in %s", n, table)
+		}
+	}
+	if n := count(t, db, "select count(*) from sermons where source_id = 'stays'"); n != 2 {
+		t.Errorf("the source that stays has %d sermons, want 2", n)
+	}
+	if n := count(t, db, "select count(*) from sermon_passages where source_id = 'stays'"); n != passages {
+		t.Errorf("the source that stays has %d passages, want %d", n, passages)
+	}
+	if n := count(t, db, "select count(*) from sermon_topics where source_id = 'stays'"); n != 1 {
+		t.Errorf("the source that stays has %d topic links, want 1", n)
+	}
+
+	// A third load has nothing left to remove.
+	cs, err = LoadAll(ctx, db, root)
+	if err != nil || len(cs) != 2 {
+		t.Errorf("the third load: %v, %v", cs, err)
+	}
+}
+
+// A root with no source directory (a wrong path, an empty checkout) removes
+// nothing: the database is not emptied by a mistake of the caller's.
+func TestLoadAllWithNoSourceDirectoriesRemovesNothing(t *testing.T) {
+	ctx := context.Background()
+	db := migrated(t)
+	if _, err := Load(ctx, db, fixture); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := LoadAll(ctx, db, t.TempDir())
+	if err != nil || len(cs) != 0 {
+		t.Fatalf("LoadAll on an empty root: %v, %v", cs, err)
+	}
+	if n := count(t, db, "select count(*) from sources"); n != 1 {
+		t.Errorf("%d sources left, want 1", n)
+	}
+}

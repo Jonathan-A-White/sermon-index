@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -29,9 +30,15 @@ type Counts struct {
 	// files (for a sermon source its sermons; for a theme source its topics
 	// and links).
 	Removed int
+	// Gone: a source that is in the database and no longer has a directory
+	// under the root; it has been taken out, with everything of its own.
+	Gone bool
 }
 
 func (c Counts) String() string {
+	if c.Gone {
+		return fmt.Sprintf("%s: no longer under the sources directory; removed from the database", c.Source)
+	}
 	if c.Kind == KindThemes {
 		return fmt.Sprintf("%s: %d topics, %d parts, %d links, %d removed", c.Source, c.Topics, c.Parts, c.Links, c.Removed)
 	}
@@ -60,7 +67,11 @@ func Load(ctx context.Context, db *pgxpool.Pool, dir string) (Counts, error) {
 
 // LoadAll checks every source directory under root (skipping those whose
 // names begin with '_' or '.') and, when none has a fault, loads each in
-// its own transaction.
+// its own transaction. It then takes out of the database every source that
+// no directory under root holds any more, with its sermons, passages, topic
+// links (or its topics and links): a source that leaves the checkout leaves
+// the index at the next load. A root with no source directory removes
+// nothing, so a wrong path never empties the database.
 func LoadAll(ctx context.Context, db *pgxpool.Pool, root string) ([]Counts, error) {
 	dirs, faults := CheckAll(root)
 	if len(faults) > 0 {
@@ -80,6 +91,37 @@ func LoadAll(ctx context.Context, db *pgxpool.Pool, root string) ([]Counts, erro
 			return out, fmt.Errorf("%s: %w", filepath.Base(dir), err)
 		}
 		out = append(out, c)
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	gone, err := removeSourcesNotIn(ctx, db, out)
+	if err != nil {
+		return out, err
+	}
+	return append(out, gone...), nil
+}
+
+// removeSourcesNotIn deletes the sources of the database that are not among
+// kept (the sources just loaded); the foreign keys of the schema carry the
+// delete to their sermons, passages, topic links, topics, parts and links.
+func removeSourcesNotIn(ctx context.Context, db *pgxpool.Pool, kept []Counts) ([]Counts, error) {
+	ids := make([]string, 0, len(kept))
+	for _, c := range kept {
+		ids = append(ids, c.Source)
+	}
+	rows, err := db.Query(ctx, `DELETE FROM sources WHERE id <> ALL($1::text[]) RETURNING id`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("removing the sources no longer under the root: %w", err)
+	}
+	gone, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("removing the sources no longer under the root: %w", err)
+	}
+	sort.Strings(gone)
+	var out []Counts
+	for _, id := range gone {
+		out = append(out, Counts{Source: id, Gone: true})
 	}
 	return out, nil
 }

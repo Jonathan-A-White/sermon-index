@@ -9,7 +9,23 @@ import (
 	"testing"
 )
 
-const rephilFixture = "../../sources/_fixtures/rephil/morning-rephil.jsonl"
+// rephilLines is a small file of episodes: 303 is on two lines (the video,
+// then the share link), 300 has no video and 304 no share link.
+const rephilLines = `{"number":302,"title":"Morning RePhil #302","date":"2024-01-14","url":"https://www.youtube.com/watch?v=aGjZ0tgU47I","share":"https://brookfieldfirst.subspla.sh/br2bczk"}
+{"number":300,"title":"Morning RePhil #300","date":"2024-01-07","share":"https://brookfieldfirst.subspla.sh/hpp9pq4"}
+{"number":303,"title":"Morning RePhil #303","date":"2024-01-21","url":"https://www.youtube.com/watch?v=LZEwbd652-Y"}
+{"number":303,"title":"Morning RePhil #303","date":"2024-01-21","share":"https://brookfieldfirst.subspla.sh/thd5c6d"}
+{"number":304,"title":"Morning RePhil #304","date":"2024-01-28","url":"https://www.youtube.com/watch?v=yGY16nh3_ow"}
+`
+
+func rephilFixture(t *testing.T) string {
+	t.Helper()
+	f := filepath.Join(t.TempDir(), "morning-rephil.jsonl")
+	if err := os.WriteFile(f, []byte(rephilLines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
 
 type gotRephil struct {
 	Number int     `json:"number"`
@@ -43,7 +59,7 @@ func str(s string) *string { return &s }
 // holds on two lines (the channel's video, Subsplash's share link) is one
 // row with both; the video is the id alone, and what is not known is null.
 func TestRephilListsEveryEpisodeOldestFirst(t *testing.T) {
-	rows := getRephil(t, rephilServer(t, rephilFixture))
+	rows := getRephil(t, rephilServer(t, rephilFixture(t)))
 	want := []gotRephil{
 		{300, "Morning RePhil #300", "2024-01-07", str("https://brookfieldfirst.subspla.sh/hpp9pq4"), nil},
 		{302, "Morning RePhil #302", "2024-01-14", str("https://brookfieldfirst.subspla.sh/br2bczk"), str("aGjZ0tgU47I")},
@@ -89,15 +105,17 @@ func TestRephilIsReadFromTheFileEachTime(t *testing.T) {
 	}
 }
 
-func TestRephilWithNoFileIs503(t *testing.T) {
+// /v1/rephil stays for the installed apps that still ask, but its file is
+// gone: with no file named, or one that is missing, it answers 200 and [].
+func TestRephilWithNoFileAnswersAnEmptyList(t *testing.T) {
 	for name, file := range map[string]string{"unset": "", "missing": filepath.Join(t.TempDir(), "none.jsonl")} {
 		ts := rephilServer(t, file)
 		res := ts.do("GET", "/v1/rephil")
-		if res.StatusCode != http.StatusServiceUnavailable {
+		if res.StatusCode != http.StatusOK {
 			t.Errorf("%s: status %d", name, res.StatusCode)
 		}
-		if code, _ := errorBody(t, res); code != "unavailable" {
-			t.Errorf("%s: error %q", name, code)
+		if got := strings.TrimSpace(body(t, res)); got != "[]" {
+			t.Errorf("%s: body %q, want []", name, got)
 		}
 	}
 }

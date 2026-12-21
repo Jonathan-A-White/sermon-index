@@ -3,7 +3,9 @@ package api
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -12,7 +14,7 @@ import (
 )
 
 // rephilRow is an episode of Morning RePhil, as /v1/rephil lists it. Share
-// is the Subsplash link Lampas opens; Video is the YouTube video id alone.
+// is the share link an app opens; Video is the YouTube video id alone.
 // What is not known is null.
 type rephilRow struct {
 	Number int     `json:"number"`
@@ -32,19 +34,21 @@ type rephilLine struct {
 	Share  string `json:"share"`
 }
 
-// rephil is GET /v1/rephil: every Morning RePhil episode, oldest first.
-//
-// The episodes are not in the database. They are read from the file
-// (Config.RephilFile) on every request, so the YouTube data in an answer is
-// never older than the file: YouTube's terms let the rig keep it 30 days,
-// and scripts/refresh-brookfield.sh refreshes the file, and so the next
-// answer, inside that.
+// rephil is GET /v1/rephil, kept only for the installed apps that still ask
+// for it (a later story removes it). The episodes' file is gone from the
+// index: with no file set (Config.RephilFile) or a file that does not exist
+// it answers 200 and [], and a file that is there is still read on every
+// request, so a video id in an answer is never older than the file.
 func (s *server) rephil(w http.ResponseWriter, r *http.Request) {
 	if s.rephilFile == "" {
-		fail(w, r, http.StatusServiceUnavailable, "unavailable", "the episodes' file is not set: SERMONS_REPHIL")
+		reply(w, r, []rephilRow{})
 		return
 	}
 	f, err := os.Open(s.rephilFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		reply(w, r, []rephilRow{})
+		return
+	}
 	if err != nil {
 		s.errLog.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 		fail(w, r, http.StatusServiceUnavailable, "unavailable", "the episodes' file cannot be read; try again shortly")

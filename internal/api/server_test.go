@@ -104,15 +104,14 @@ func newTestServerWith(t *testing.T, db *pgxpool.Pool, set func(*Config)) *testS
 	t.Helper()
 	ts := &testServer{log: &syncBuffer{}, clock: &clock{t: time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)}}
 	c := Config{
-		DB:         db,
-		Version:    testVersion,
-		Origins:    ParseOrigins(DefaultOrigins),
-		Log:        ts.log,
-		Now:        ts.clock.now,
-		TextFetch:  newPageFetcher(t).fetch,
-		TextDir:    t.TempDir(),
-		TextDelay:  time.Millisecond,
-		RephilFile: rephilFixture,
+		DB:        db,
+		Version:   testVersion,
+		Origins:   ParseOrigins(DefaultOrigins),
+		Log:       ts.log,
+		Now:       ts.clock.now,
+		TextFetch: newPageFetcher(t).fetch,
+		TextDir:   t.TempDir(),
+		TextDelay: time.Millisecond,
 	}
 	if set != nil {
 		set(&c)
