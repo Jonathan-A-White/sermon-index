@@ -6,42 +6,91 @@ Written by `go run ./tools/brookfield-youtube` from the YouTube Data API v3 (cha
 
 ## Counts
 
-- Videos seen: 532 (the entries of the channel's uploads playlist)
-- Skipped: 0
-- Sermons: 359 (every video that is not a Morning RePhil), in `rows.jsonl`
-  - with a preacher: 238
-  - with a passage: 346 (series among them: 2, each a text over more than 3 chapters, kept with its first chapter and matched by no passage)
-  - with neither: 11
-- Morning RePhil episodes: 227, in `data/morning-rephil.jsonl`
-- Date range: 2020-03-15 to 2026-12-17
+- Videos seen: 534 (the entries of the channel's uploads playlist)
+- Skipped: 49
+- Sermons: 311 (every video that is not a Morning RePhil), in `rows.jsonl`
+  - with a preacher: 190
+  - with a passage: 299 (series among them: 1, each a text over more than 3 chapters, kept with its first chapter and matched by no passage)
+  - with neither: 10
+- Morning RePhil episodes: 228, in `data/morning-rephil.jsonl`
+- Date range: 2020-03-15 to 2026-12-21
 - Quota used: 16 units (channels.list, playlistItems.list and videos.list, 1 unit a call; the daily allowance is 10,000)
 
 ## Dates
 
-A row's date is the day its title prints ("August 23, 2020"), which is the Sunday of the service: 334 rows. The others carry the day YouTube published the video on the clock in New York (YouTube gives the instant in UTC, so an evening upload would otherwise be a day late). A Morning RePhil episode is dated by the day its title prints, else the day it went live (its stream's start), else the day it was published.
+A row's date is the day its title prints ("August 23, 2020"), which is the Sunday of the service: 289 rows. The others carry the day YouTube published the video on the clock in New York (YouTube gives the instant in UTC, so an evening upload would otherwise be a day late). A Morning RePhil episode is dated by the day its title prints, else the day it went live (its stream's start), else the day it was published.
 
 ## What was not sorted
 
-- **Videos kept with no passage and no preacher: 11.** Most are whole services ("Online Service | October 25, 2026") whose title and description name neither. They are listed by title and date, found by search, and matched by no passage.
-- **Videos with a passage but no preacher: 110; with a preacher but no passage: 2.**
+- **Videos kept with no passage and no preacher: 10.** Most are whole services ("Online Service | October 25, 2026") whose title and description name neither. They are listed by title and date, found by search, and matched by no passage.
+- **Videos with a passage but no preacher: 111; with a preacher but no passage: 2.**
 - **Descriptions that print a sermon title: 26.** The title of the sermon is not kept (the story keeps only the video's own title, and the licence note keeps description text out); the preacher and the passage beside it are.
 - **Passages the book table refuses: 0**.
-- **Entries skipped: 0** (none was private, deleted or listed twice).
-- **Morning RePhil episodes whose title carries no number: 2**. Each keeps the number an earlier run gave it (the number the file holds for its video), else is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:
-  - `a246pqcjWhM`: number 485
+- **Entries skipped: 49**:
+  - `ID4QiNBIMnA` "Deleted video": private or deleted: the API gives no title
+  - `hWP4sJL46do` "Deleted video": private or deleted: the API gives no title
+  - `E1_XNsrVrKE` "Deleted video": private or deleted: the API gives no title
+  - `Q2Db15DwM-o` "Deleted video": private or deleted: the API gives no title
+  - `QOyOiwxyEDM` "Deleted video": private or deleted: the API gives no title
+  - `L4F3FmnflSw` "Deleted video": private or deleted: the API gives no title
+  - `bufto7HOmKE` "Deleted video": private or deleted: the API gives no title
+  - `hk1r1Igj7oo` "Deleted video": private or deleted: the API gives no title
+  - `bCIP1NENvnM` "Deleted video": private or deleted: the API gives no title
+  - `1IHXhCyhVhY` "Deleted video": private or deleted: the API gives no title
+  - `dhWyA9jwP9I` "Deleted video": private or deleted: the API gives no title
+  - `lWNFmlQZcTg` "Deleted video": private or deleted: the API gives no title
+  - `2EAtmiCguL0` "Deleted video": private or deleted: the API gives no title
+  - `UooB7u-_Ay4` "Deleted video": private or deleted: the API gives no title
+  - `Pdse3LItz4s` "Deleted video": private or deleted: the API gives no title
+  - `eC5s58LUFeo` "Deleted video": private or deleted: the API gives no title
+  - `RwuG8x3WAz8` "Deleted video": private or deleted: the API gives no title
+  - `ZUM8JBVDUao` "Deleted video": private or deleted: the API gives no title
+  - `ptenFGPsx7c` "Deleted video": private or deleted: the API gives no title
+  - `-kSMhX2hpzU` "Deleted video": private or deleted: the API gives no title
+  - `HPAnvl3culw` "Deleted video": private or deleted: the API gives no title
+  - `DKsL9Nn9S1k` "Deleted video": private or deleted: the API gives no title
+  - `HzlT_R8TrVY` "Deleted video": private or deleted: the API gives no title
+  - `1qmCCcjr_jw` "Deleted video": private or deleted: the API gives no title
+  - `DIFiHC_yrUU` "Deleted video": private or deleted: the API gives no title
+  - `I4WqgsscZLs` "Deleted video": private or deleted: the API gives no title
+  - `yycR_tZ9_Ao` "Deleted video": private or deleted: the API gives no title
+  - `I3XhhpYd8xk` "Deleted video": private or deleted: the API gives no title
+  - `dacrnNNpyAU` "Deleted video": private or deleted: the API gives no title
+  - `ve5yr2n0t_o` "Deleted video": private or deleted: the API gives no title
+  - `Hj24rdeqeXw` "Deleted video": private or deleted: the API gives no title
+  - `k-3R7XKyUl4` "Deleted video": private or deleted: the API gives no title
+  - `cu0ev15P4Kc` "Deleted video": private or deleted: the API gives no title
+  - `qOwLPwQqnVY` "Deleted video": private or deleted: the API gives no title
+  - `rukWhl2zJAg` "Deleted video": private or deleted: the API gives no title
+  - `kys6RctQS2g` "Deleted video": private or deleted: the API gives no title
+  - `j4MLeoZigo4` "Deleted video": private or deleted: the API gives no title
+  - `HMIkXnB1ATs` "Deleted video": private or deleted: the API gives no title
+  - `_2_snTNb1jI` "Deleted video": private or deleted: the API gives no title
+  - `6YNZhKe912Y` "Deleted video": private or deleted: the API gives no title
+  - `gAGUnZe5DZM` "Deleted video": private or deleted: the API gives no title
+  - `-nXzm3TpHBY` "Deleted video": private or deleted: the API gives no title
+  - `RoZZaxgQ2oY` "Deleted video": private or deleted: the API gives no title
+  - `gcvih2LjlnM` "Deleted video": private or deleted: the API gives no title
+  - `DyPvottPLtg` "Deleted video": private or deleted: the API gives no title
+  - `7spPk-u9usU` "Deleted video": private or deleted: the API gives no title
+  - `NzBefUeoC3U` "Deleted video": private or deleted: the API gives no title
+  - `MInGxyAEtXE` "Deleted video": private or deleted: the API gives no title
+  - `NQXObToWy_c` "Deleted video": private or deleted: the API gives no title
+- **Morning RePhil episodes whose title carries no number: 3**. Each keeps the number an earlier run gave it (the number the file holds for its video), else is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:
   - `vz5jGes6Xcc`: number 486
+  - `lqeqmwixWss`: number 487
+  - `a246pqcjWhM`: number 485
 
 ## The church's list
 
 `passages.tsv` is the church's own list of its sermons (series, Sunday, title, speaker, passage), typed by hand from screenshots of the church's app that the Governor took, or (the lines with a `row`) copied from a message in which he gave a sermon's title, date, preacher and passage as he read them in the app, for a sermon that has no notes; no tool reads the app. Each entry is matched to the one YouTube row of its date (a line with a `row` to that row, which tools/subsplash-links found within a day of the date), and that row takes the sermon's title, its preacher and its passage and keeps its watch link. An entry that cannot be matched to exactly one row, or whose passage the book table refuses, is named here and changes nothing; nothing is guessed.
 
 - Entries in the list: 344
-- Merged into a row: 344
-- Of them from the Governor's messages: 65
+- Merged into a row: 296
+- Of them from the Governor's messages: 47
 - Of them from the notes mails: 111
-- Of them from the church's app, through the Governor's browser: 137
-- Rows with a preacher: 238 of 359. The mails name no speaker and the YouTube titles and descriptions name none beyond those already read, so the other 121 have none; nothing is guessed from who usually preaches:
-  - `gcvih2LjlnM` 2020-12-25, Brookfield First - Christmas Eve Online 2020
+- Of them from the church's app, through the Governor's browser: 107
+- Rows with a preacher: 190 of 311. The mails name no speaker and the YouTube titles and descriptions name none beyond those already read, so the other 121 have none; nothing is guessed from who usually preaches:
   - `tzrSm1iRQHY` 2022-04-15, Brookfield First - Online Service | Good Friday 2022
   - `vj7heoop0-s` 2022-04-17, Brookfield First - Online Service | Easter 2022
   - `hYwIGU0aeSk` 2022-12-25, Brookfield First - Online Service | Christmas Day 2022
@@ -162,7 +211,56 @@ A row's date is the day its title prints ("August 23, 2020"), which is the Sunda
   - `mnJotMlsnOE` 2026-11-30, The Hidden Star | Numbers 24:15-17 | Pastor Phil Morgan
   - `j7h6eUoo5S8` 2026-12-07, The Hidden Glory | Haggai 2:1-9 | Pastor Sam Morgan
   - `l6MrOEnu40w` 2026-12-14, The Hidden Arrival | Hebrews 10:4-7 | Pastor Phil Morgan
-- Not merged: 0.
+  - `hJUtAk_gosw` 2026-12-20, The Hidden Battle | Revelation 12 | Pastor Sam Morgan
+- Not merged: 48:
+  - 2021-06-20 "Abba" (Phil Morgan, Matthew 6:9-13): no row of the YouTube list has the id "RwuG8x3WAz8"
+  - 2021-06-13 "Hide and Seek" (Phil Morgan, Isaiah 45:15): no row of the YouTube list has the id "ZUM8JBVDUao"
+  - 2021-05-23 "The Place Was Shaken" (Phil Morgan, Acts 4:25-31): no row of the YouTube list has the id "HPAnvl3culw"
+  - 2021-05-09 "Her Legacy of Faith" (Phil Morgan, Exodus 2:1-10, Hebrews 11:23): no row of the YouTube list has the id "HzlT_R8TrVY"
+  - 2021-05-02 "How To Keep It Together" (Jim Wiley, 1 Samuel 13:7-12): no row of the YouTube list has the id "1qmCCcjr_jw"
+  - 2021-04-11 "Reboot" (Phil Morgan, Ephesians 2:11-22): no row of the YouTube list has the id "yycR_tZ9_Ao"
+  - 2021-04-02 "Behold the Man" (Phil Morgan, John 19:1-5): no row of the YouTube list has the id "dacrnNNpyAU"
+  - 2021-03-28 "Kingdom Paradox" (Sam Morgan, John 12:12-26): no row of the YouTube list has the id "ve5yr2n0t_o"
+  - 2021-01-31 "Where In The World Is Jesus?" (Sam Morgan, John 11:1-44): no row of the YouTube list has the id "HMIkXnB1ATs"
+  - 2021-01-10 "Reach (Part 2)" (Phil Morgan, Hebrews 12:26-29): no row of the YouTube list has the id "gAGUnZe5DZM"
+  - 2021-01-03 "Reach (Part 1)" (Phil Morgan, 1 Timothy 3:14-15): no row of the YouTube list has the id "-nXzm3TpHBY"
+  - 2020-12-27 "The Blessed Life" (Phil Morgan, Psalms 67): no row of the YouTube list has the id "RoZZaxgQ2oY"
+  - 2020-11-29 "Life in the Kingdom" (Sam Morgan, Matthew 13:44-46): no row of the YouTube list has the id "NzBefUeoC3U"
+  - 2021-08-22 "Five Words for Standing Firm" (Phil Morgan, 1 Thessalonians 5:16-28): no row of the YouTube list has the id "hk1r1Igj7oo"
+  - 2021-08-08 "Are We There Yet?" (Sam Morgan, Philippians 4:10-13): no row of the YouTube list has the id "1IHXhCyhVhY"
+  - 2021-07-25 "I Am My Brother's Keeper" (Jim Wiley, Genesis 37-49): no row of the YouTube list has the id "lWNFmlQZcTg"
+  - 2021-07-04 "One Out of One" (Sam Morgan, Luke 15): no row of the YouTube list has the id "Pdse3LItz4s"
+  - 2021-04-04 "Surprised by Joy" (Phil Morgan, John 20:1-29): no row of the YouTube list has the id "I3XhhpYd8xk"
+  - 2021-05-30 "The Rich Young Ruler (Part 1)" (Phil Morgan, Mark 10:17-22): no row of the YouTube list has the id "-kSMhX2hpzU"
+  - 2021-07-18 "The Least Blind Man" (Phil Morgan, Mark 10:46-52): no row of the YouTube list has the id "2EAtmiCguL0"
+  - 2021-01-17 "Deja Vu" (Phil Morgan, Mark 8:1-21): no row of the YouTube list has the id "6YNZhKe912Y"
+  - 2020-12-13 "Frankincense: The Reason for the Season" (Phil Morgan, Matthew 2:11): no row of the YouTube list has the id "7spPk-u9usU"
+  - 2021-04-25 "Jesus on Divorce" (Phil Morgan, Mark 10:1-12): no row of the YouTube list has the id "DIFiHC_yrUU"
+  - 2021-05-16 "Jesus Loves the Little Children" (Phil Morgan, Mark 10:13-16): no row of the YouTube list has the id "DKsL9Nn9S1k"
+  - 2020-12-20 "Myrrh: The Cost of Christmas" (Phil Morgan, Matthew 2:11): no row of the YouTube list has the id "DyPvottPLtg"
+  - 2021-09-26 "Gathering" (Phil Morgan, Acts 20:24-25): no row of the YouTube list has the id "E1_XNsrVrKE"
+  - 2021-03-21 "Us, Them and the Others" (Phil Morgan, Mark 9:38-41): no row of the YouTube list has the id "Hj24rdeqeXw"
+  - 2021-04-18 "Gehenna" (Phil Morgan, Mark 9:42-50): no row of the YouTube list has the id "I4WqgsscZLs"
+  - 2021-10-10 "Serving" (Phil Morgan, Romans 12:1-13): no row of the YouTube list has the id "ID4QiNBIMnA"
+  - 2021-09-05 "Who Does Jesus Think He Is?" (Phil Morgan, Mark 11:27-33): no row of the YouTube list has the id "L4F3FmnflSw"
+  - 2020-11-22 "Sign Language" (Phil Morgan, Mark 7:31-37): no row of the YouTube list has the id "MInGxyAEtXE"
+  - 2020-11-15 "And Also For The Greek" (Phil Morgan, Mark 7:24-30): no row of the YouTube list has the id "NQXObToWy_c"
+  - 2021-09-19 "Welcoming" (Phil Morgan, James 2:1-13): no row of the YouTube list has the id "Q2Db15DwM-o"
+  - 2021-09-12 "Belonging" (Sam Morgan, 1 John 1): no row of the YouTube list has the id "QOyOiwxyEDM"
+  - 2021-07-11 "A Cup and a Baptism" (Phil Morgan, Mark 10:35-45): no row of the YouTube list has the id "UooB7u-_Ay4"
+  - 2021-01-24 "A Strange Healing" (Phil Morgan, Mark 8:22-26): no row of the YouTube list has the id "_2_snTNb1jI"
+  - 2021-08-15 "House Cleaning" (Phil Morgan, Mark 11:12-26): no row of the YouTube list has the id "bCIP1NENvnM"
+  - 2021-08-29 "The Faith That Talks To Mountains" (Phil Morgan, Mark 11:22-26): no row of the YouTube list has the id "bufto7HOmKE"
+  - 2021-03-07 "The Possibilities of Faith" (Phil Morgan, Mark 9:14-29): no row of the YouTube list has the id "cu0ev15P4Kc"
+  - 2021-08-01 "A Different Kind of King" (Phil Morgan, Mark 11:1-11): no row of the YouTube list has the id "dhWyA9jwP9I"
+  - 2021-06-27 "The Captain of Our Salvation" (Phil Morgan, Mark 10:32-34): no row of the YouTube list has the id "eC5s58LUFeo"
+  - 2021-10-03 "Caring" (Jim Wiley, Philippians 4:14-20): no row of the YouTube list has the id "hWP4sJL46do"
+  - 2021-02-07 "Mark's Hinge" (Phil Morgan, Mark 8:27-33): no row of the YouTube list has the id "j4MLeoZigo4"
+  - 2021-03-14 "A Question of Greatness" (Phil Morgan, Mark 9:30-37): no row of the YouTube list has the id "k-3R7XKyUl4"
+  - 2021-02-14 "Why Do You Want To Follow Jesus?" (Phil Morgan, Mark 8:34-38): no row of the YouTube list has the id "kys6RctQS2g"
+  - 2021-06-06 "The Rich Young Ruler (Part 2)" (Phil Morgan, Mark 10:23-31): no row of the YouTube list has the id "ptenFGPsx7c"
+  - 2021-02-28 "You Can't Stay On The Mountain" (Phil Morgan, Mark 9:9-13): no row of the YouTube list has the id "qOwLPwQqnVY"
+  - 2021-02-21 "But Only Jesus" (Phil Morgan, Mark 9:1-10): no row of the YouTube list has the id "rukWhl2zJAg"
 - Unsure, left out of the list and never merged: 2:
   - 2026-10-04 "When the Man Comes Around" (Sam Morgan, 2 Peter 2:4-10): its range overlaps the other unsure sermon's at 2 Peter 2:10, so neither is certain; not merged.
   - 2026-10-11 "Balaam's Madness" (Phil Morgan, 2 Peter 2:10-17): its range overlaps the other unsure sermon's at 2 Peter 2:10, so neither is certain; not merged.
