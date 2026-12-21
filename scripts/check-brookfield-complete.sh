@@ -43,11 +43,15 @@ RP=$ROOT/data/morning-rephil.jsonl
 TODAY=${COMPLETE_TODAY:-$(date -u +%F)}
 
 BAD=0
-found() { BAD=$((BAD + 1)); echo "check-brookfield-complete: FOUND $*" >&2; }
+FIRST=
+found() { BAD=$((BAD + 1)); [ -n "$FIRST" ] || FIRST=$*; echo "check-brookfield-complete: FOUND $*" >&2; }
+# The OnFailure= mail carries only the last 20 lines of the journal, and the FOUND
+# lines come before this one, so it says the first finding again.
+summary() { echo "check-brookfield-complete: $BAD finding(s); the first: $FIRST" >&2; }
 for f in "$BF" "$AL" "$RP"; do
 	[ -f "$f" ] || found "$f is missing"
 done
-[ "$BAD" -eq 0 ] || { echo "check-brookfield-complete: $BAD finding(s)" >&2; exit 1; }
+[ "$BAD" -eq 0 ] || { summary; exit 1; }
 
 mkdir -p "$STATE"
 
@@ -146,7 +150,7 @@ done
 mv "$COUNTS.new" "$COUNTS"
 
 if [ "$BAD" -gt 0 ]; then
-	echo "check-brookfield-complete: $BAD finding(s)" >&2
+	summary
 	exit 1
 fi
 echo "check-brookfield-complete: the lists are complete up to $TODAY; fine"

@@ -323,3 +323,31 @@ func TestInstallEnablesTheCompleteTimerAndUninstallRemovesIt(t *testing.T) {
 		t.Errorf("uninstall did not disable the timer:\n%s", r.calls())
 	}
 }
+
+// The OnFailure= mail carries only the last 20 lines of the journal, and each
+// FOUND line is printed as it is found with a count after them all, so with
+// more than 19 findings the first fell out of the mail. The last line says the
+// first finding again.
+func TestBrookfieldCompleteLastLineNamesTheFirstFinding(t *testing.T) {
+	r := newCompleteRig(t)
+	r.sundays("2026-06-01")
+	if err := os.MkdirAll(filepath.Dir(r.stateFile("x")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 25 Sundays, 2026-07-05 to 2026-12-20, with no row each.
+	if err := os.WriteFile(r.stateFile("brookfield-complete-checked"), []byte("2026-06-28\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := r.run()
+	if code == 0 {
+		t.Fatalf("exit 0:\n%s", out)
+	}
+	if fs := findings(out); len(fs) != 25 {
+		t.Fatalf("want 25 findings, got %d:\n%s", len(fs), out)
+	}
+	ls := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	last := ls[len(ls)-1]
+	if !strings.Contains(last, "25 finding") || !strings.Contains(last, "2026-07-05") {
+		t.Errorf("the last line does not name the count and the first finding (Sunday 2026-07-05): %q", last)
+	}
+}
