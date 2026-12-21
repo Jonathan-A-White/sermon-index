@@ -31,7 +31,12 @@ func (r *Result) Markdown() string {
 	w("- Quota used: %d units (channels.list, playlistItems.list and videos.list, 1 unit a call; the daily allowance is 10,000)\n\n", r.Units)
 
 	w("## Dates\n\n")
-	w("A row's date is the day its title prints (\"August 23, 2020\"), which is the Sunday of the service: %d rows. The others carry the day YouTube published the video on the clock in New York (YouTube gives the instant in UTC, so an evening upload would otherwise be a day late). A Morning RePhil episode is dated by the day its title prints, else the day it went live (its stream's start), else the day it was published.\n\n", r.TitleDates)
+	w("A row's date is the day its title prints (\"August 23, 2020\"), which is the Sunday of the service: %d rows. The others carry the day YouTube published the video on the clock in New York (YouTube gives the instant in UTC, so an evening upload would otherwise be a day late). A sermon with no printed date that was published on a Monday (New York) is dated the Sunday before, the day of the service: %d rows. A Morning RePhil episode is dated by the day its title prints, else the day it went live (its stream's start), else the day it was published.\n\n", r.TitleDates, r.MondayDates)
+	if len(r.NoVideoSundays) == 0 {
+		w("Every Sunday of the year (to the newest sermon) has a sermon row.\n\n")
+	} else {
+		w("Sundays of the newest sermon's year with no sermon row, so no video on the channel (the series skipped them): %s.\n\n", strings.Join(r.NoVideoSundays, ", "))
+	}
 
 	w("## What was not sorted\n\n")
 	w("- **Videos kept with no passage and no preacher: %d.** Most are whole services (\"Online Service | October 25, 2026\") whose title and description name neither. They are listed by title and date, found by search, and matched by no passage.\n", r.neither())

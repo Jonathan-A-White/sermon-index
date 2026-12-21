@@ -379,8 +379,10 @@ type Result struct {
 	Published map[string]string
 
 	WithPreacher, WithPassage, SeriesRows int
-	TitleDates                            int // rows dated by the date their title prints
-	DescriptionTitles                     int // descriptions that print a sermon title (not kept)
+	TitleDates                            int      // rows dated by the date their title prints
+	NoVideoSundays                        []string // the Sundays of the newest sermon's year, up to it, that no sermon row is dated
+	MondayDates                           int      // rows with no printed date, moved from a Monday to the Sunday before
+	DescriptionTitles                     int      // descriptions that print a sermon title (not kept)
 	BadRefs                               []Bad
 	Unnumbered                            []string // RePhil ids with no number in the title
 	Counted                               []string // of those, the ids numbered here by date order (Subsplash gave no number)
@@ -565,6 +567,13 @@ func BuildWithSubsplash(items []Item, known map[string]int, knownDays map[string
 		if d := titleDate(it.Title); d != "" {
 			date = d
 			res.TitleDates++
+		} else {
+			// The service was Sunday and the video went up on Monday (counted
+			// by when it was published, so a re-run counts the same).
+			if sundayBeforeMonday(pubDate) != pubDate {
+				res.MondayDates++
+			}
+			date = sundayBeforeMonday(date)
 		}
 		if date != "" {
 			row.Date = ptr(date)
@@ -611,6 +620,7 @@ func BuildWithSubsplash(items []Item, known map[string]int, knownDays map[string
 	if len(dates) > 0 {
 		res.First, res.Last = dates[0], dates[len(dates)-1]
 	}
+	res.NoVideoSundays = sundaysWithNoRow(res.Rows)
 	for n, c := range numbers {
 		if c > 1 {
 			res.RepeatedNumbers = append(res.RepeatedNumbers, n)
@@ -641,6 +651,49 @@ func datePart(rfc3339 string) string {
 		return t.In(churchZone).Format("2006-01-02")
 	}
 	return ""
+}
+
+// sundayBeforeMonday is the day before a Monday date (the Sunday of the
+// service, whose video was made public the next day), and any other date
+// as it is.
+func sundayBeforeMonday(date string) string {
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil || t.Weekday() != time.Monday {
+		return date
+	}
+	return t.AddDate(0, 0, -1).Format("2006-01-02")
+}
+
+// sundaysWithNoRow lists the Sundays from January 1 of the year of the
+// newest sermon row, up to that row, that no sermon row is dated: the
+// services the channel has no video of.
+func sundaysWithNoRow(rows []sources.Row) []string {
+	have := map[string]bool{}
+	newest := ""
+	for _, r := range rows {
+		if r.Date == nil {
+			continue
+		}
+		have[*r.Date] = true
+		if *r.Date > newest {
+			newest = *r.Date
+		}
+	}
+	last, err := time.Parse("2006-01-02", newest)
+	if err != nil {
+		return nil
+	}
+	d := time.Date(last.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+	for d.Weekday() != time.Sunday {
+		d = d.AddDate(0, 0, 1)
+	}
+	var out []string
+	for ; !d.After(last); d = d.AddDate(0, 0, 7) {
+		if k := d.Format("2006-01-02"); !have[k] {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // titleDate reads "August 23, 2020" in a title as 2020-08-23: the Sunday the

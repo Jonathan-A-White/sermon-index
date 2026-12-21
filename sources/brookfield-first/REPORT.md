@@ -18,7 +18,9 @@ Written by `go run ./tools/brookfield-youtube` from the YouTube Data API v3 (cha
 
 ## Dates
 
-A row's date is the day its title prints ("August 23, 2020"), which is the Sunday of the service: 334 rows. The others carry the day YouTube published the video on the clock in New York (YouTube gives the instant in UTC, so an evening upload would otherwise be a day late). A Morning RePhil episode is dated by the day its title prints, else the day it went live (its stream's start), else the day it was published.
+A row's date is the day its title prints ("August 23, 2020"), which is the Sunday of the service: 334 rows. The others carry the day YouTube published the video on the clock in New York (YouTube gives the instant in UTC, so an evening upload would otherwise be a day late). A sermon with no printed date that was published on a Monday (New York) is dated the Sunday before, the day of the service: 7 rows. A Morning RePhil episode is dated by the day its title prints, else the day it went live (its stream's start), else the day it was published.
+
+Sundays of the newest sermon's year with no sermon row, so no video on the channel (the series skipped them): 2026-05-24, 2026-07-05.
 
 ## What was not sorted
 
@@ -158,11 +160,11 @@ A row's date is the day its title prints ("August 23, 2020"), which is the Sunda
   - `wAsyvhEJVbA` 2026-10-04, When the Man Comes Around
   - `bMemJB2uH9I` 2026-10-11, Balaam's Madness
   - `KeNFhuTVUj0` 2026-11-08, Unfinished Business
-  - `QYbJqGWgXnc` 2026-11-16, Why the Mission Cannot Wait | Revelation 5:9-10 | Pastor Phil Morgan
+  - `QYbJqGWgXnc` 2026-11-15, Why the Mission Cannot Wait | Revelation 5:9-10 | Pastor Phil Morgan
   - `HNtqweEIBpI` 2026-11-22, How to Be a Mat Carrier | Mark 2:1-12 | Pastor Sam Morgan
-  - `mnJotMlsnOE` 2026-11-30, The Hidden Star | Numbers 24:15-17 | Pastor Phil Morgan
-  - `j7h6eUoo5S8` 2026-12-07, The Hidden Glory | Haggai 2:1-9 | Pastor Sam Morgan
-  - `l6MrOEnu40w` 2026-12-14, The Hidden Arrival | Hebrews 10:4-7 | Pastor Phil Morgan
+  - `mnJotMlsnOE` 2026-11-29, The Hidden Star | Numbers 24:15-17 | Pastor Phil Morgan
+  - `j7h6eUoo5S8` 2026-12-06, The Hidden Glory | Haggai 2:1-9 | Pastor Sam Morgan
+  - `l6MrOEnu40w` 2026-12-13, The Hidden Arrival | Hebrews 10:4-7 | Pastor Phil Morgan
   - `hJUtAk_gosw` 2026-12-20, The Hidden Battle | Revelation 12 | Pastor Sam Morgan
 - Not merged: 0.
 - Unsure, left out of the list and never merged: 2:
