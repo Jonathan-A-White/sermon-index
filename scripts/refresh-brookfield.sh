@@ -30,7 +30,9 @@
 #      allennolan's rows.jsonl, of data/morning-rephil.jsonl, and the "Merged
 #      into a row" count of brookfield-first's REPORT.md, which is how many of
 #      passages.tsv matched) is not committed: that source's paths are put back
-#      as in 3, both counts are printed, and the run exits non-zero at the end;
+#      as in 3, both counts are printed, and the run exits non-zero at the end
+#      with a last line that says them again (the OnFailure= mail carries the
+#      journal's last 20 lines);
 #   4. if the output changed, commits the changed paths; pushes any commit the
 #      remote does not have yet (so a push that was refused is retried by the
 #      next run);
@@ -106,15 +108,20 @@ key=$("$MW" secrets get youtube_api_key) || die "mw secrets get youtube_api_key 
 # sources and of data/morning-rephil.jsonl, and the "Merged into a row" count of
 # brookfield-first's REPORT.md (how many of the church's passages.tsv matched). A
 # count that fell by more than MAX_DROP_PCT percent of what HEAD holds is a
-# refusal that names both counts.
+# refusal that names both counts. REFUSED keeps each refusal's words so the last
+# line of the run says them again: the OnFailure= mail carries only the last 20
+# lines of the journal, and the load after a refusal can print more than that.
 lines_head() { git show "HEAD:$1" 2>/dev/null | wc -l | tr -d ' '; }
 lines_now() { if [ -f "$1" ]; then wc -l < "$1" | tr -d ' '; else echo 0; fi; }
 merged_of() { sed -n 's/^- Merged into a row: \([0-9][0-9]*\).*/\1/p' | head -n 1; }
+REFUSED=
 # shrunk NAME OLD NEW: say so (to stderr) and return 0 when NEW fell below OLD by more than MAX_DROP_PCT percent.
 shrunk() {
 	[ "$3" -lt "$2" ] || return 1
 	[ $(( ($2 - $3) * 100 )) -gt $(( $2 * MAX_DROP_PCT )) ] || return 1
-	echo "refresh-brookfield: $1 would shrink: $2 -> $3 (more than ${MAX_DROP_PCT}% lost); not committed" >&2
+	_msg="$1 would shrink: $2 -> $3 (more than ${MAX_DROP_PCT}% lost); not committed"
+	echo "refresh-brookfield: $_msg" >&2
+	REFUSED="${REFUSED:+$REFUSED; }$_msg"
 	return 0
 }
 # check_shrink LABEL PATHS FILE...: for each FILE, compare HEAD with the working copy.
@@ -200,7 +207,7 @@ echo "refresh-brookfield: loaded $ROOT/sources into the database"
 # What the hourly run keeps to know the database holds rows.jsonl as it is now.
 git hash-object -- sources/brookfield-first/rows.jsonl > "$STATE/subsplash-loaded.new" && mv "$STATE/subsplash-loaded.new" "$STATE/subsplash-loaded"
 
-[ -z "$FAILED" ] || die "${FAILED# } failed (see above); what the other tool fetched is committed and loaded, and the stamp is as it was"
+[ -z "$FAILED" ] || die "${FAILED# } failed (see above); what the other tool fetched is committed and loaded, and the stamp is as it was${REFUSED:+; refused: $REFUSED}"
 
 mkdir -p "$(dirname "$STAMP")"
 date +%s > "$STAMP.new"
