@@ -657,10 +657,11 @@ func TestRunReadsTheChannelAndWritesTheSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	// channels.list, 2 playlists.list pages, one playlistItems.list for each of
-	// the 6 book playlists and the named series, and one videos.list for the
-	// private video the fixtures list.
-	if len(reqs) != 11 || c.Units != 11 {
-		t.Errorf("%d requests, %d units, want 11 and 11", len(reqs), c.Units)
+	// the 6 book playlists and the named series, one videos.list for the
+	// private video the fixtures list, and one for the live details of the
+	// listed videos (an upcoming stream is left out).
+	if len(reqs) != 12 || c.Units != 12 {
+		t.Errorf("%d requests, %d units, want 12 and 12", len(reqs), c.Units)
 	}
 	for _, r := range reqs {
 		if r.URL.Path == "/youtube/v3/playlistItems" {
@@ -674,7 +675,7 @@ func TestRunReadsTheChannelAndWritesTheSource(t *testing.T) {
 		t.Errorf("summary %q", stdout.String())
 	}
 	md, err := os.ReadFile(filepath.Join(out, "REPORT.md"))
-	if err != nil || !strings.Contains(string(md), "Quota used: 11 units") {
+	if err != nil || !strings.Contains(string(md), "Quota used: 12 units") {
 		t.Errorf("report: %v\n%s", err, md)
 	}
 	if strings.Contains(stdout.String(), testKey) {

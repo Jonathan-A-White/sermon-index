@@ -345,6 +345,9 @@ const (
 	whyNoID      = "no video id"
 )
 
+// Upcoming is a stream scheduled for a later time and not yet begun.
+type Upcoming struct{ ID, Title, Scheduled string }
+
 // Result is what the channel's book playlists became.
 type Result struct {
 	Channel   Channel
@@ -365,6 +368,11 @@ type Result struct {
 	Unconfirmed []string
 	Retained    int
 	Deleted     int
+	// Upcoming are the streams scheduled and not begun, left out of the rows;
+	// UpcomingDropped of them had a line in the file, taken out now (not a
+	// deletion: refresh-brookfield.sh's guard is told).
+	Upcoming        []Upcoming
+	UpcomingDropped int
 	// By counts the rows by where the passage came from.
 	By          map[string]int
 	First, Last string // the dates of the oldest and the newest row

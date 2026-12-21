@@ -155,8 +155,22 @@ func run(ctx context.Context, c *Client, channelID, out, reportPath string, stdo
 	if err := doubts.Refusal(held); err != nil {
 		return err
 	}
+	// A stream that is scheduled and has not begun is not a row yet (a video
+	// of the channel is a Bible study, but one may be listed before it is
+	// given): it is left out until it has started, and its old line, if the
+	// file holds one, goes (not as a deletion).
+	series, upcoming, err := LeaveOutUpcoming(ctx, c, series)
+	if err != nil {
+		return err
+	}
 	res := BuildWith(l, series, rowDates)
 	doubts.Apply(res)
+	res.Upcoming = upcoming
+	for _, u := range upcoming {
+		if _, ok := held[u.ID]; ok {
+			res.UpcomingDropped++
+		}
+	}
 	res.Units = c.Units
 	if reportPath == "" {
 		reportPath = filepath.Join(out, "REPORT.md")
@@ -203,4 +217,43 @@ func write(res *Result, out, reportPath string, stdout io.Writer) error {
 	}
 	fmt.Fprint(stdout, res.Summary())
 	return nil
+}
+
+// LeaveOutUpcoming asks videos.list for the live details of every named
+// video of the series and returns the series without the entries of the ones
+// that are scheduled and have not begun, and those videos (each once, by id).
+func LeaveOutUpcoming(ctx context.Context, c *Client, series []SeriesItems) ([]SeriesItems, []Upcoming, error) {
+	var ids []string
+	seen := map[string]bool{}
+	for _, s := range series {
+		for _, it := range s.Items {
+			if it.VideoID == "" || seen[it.VideoID] || privateRE.MatchString(strings.TrimSpace(it.Title)) {
+				continue
+			}
+			seen[it.VideoID] = true
+			ids = append(ids, it.VideoID)
+		}
+	}
+	lives, err := c.LiveDetails(ctx, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	var up []Upcoming
+	done := map[string]bool{}
+	out := make([]SeriesItems, len(series))
+	for i, s := range series {
+		out[i] = s
+		out[i].Items = nil
+		for _, it := range s.Items {
+			if l := lives[it.VideoID]; it.VideoID != "" && l.Upcoming() {
+				if !done[it.VideoID] {
+					done[it.VideoID] = true
+					up = append(up, Upcoming{it.VideoID, it.Title, l.Scheduled})
+				}
+				continue
+			}
+			out[i].Items = append(out[i].Items, it)
+		}
+	}
+	return out, up, nil
 }

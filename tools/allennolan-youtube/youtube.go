@@ -330,3 +330,41 @@ func (c *Client) PublicIDs(ctx context.Context, ids []string) (map[string]bool, 
 	}
 	return out, nil
 }
+
+// Live is what videos.list says of a video's liveStreamingDetails: when it
+// began (Actual) and when it was scheduled to (Scheduled), RFC 3339.
+type Live struct{ Actual, Scheduled string }
+
+// Upcoming is a stream scheduled and not begun: a scheduledStartTime and no
+// actualStartTime. A video with no liveStreamingDetails (an upload) is not.
+func (l Live) Upcoming() bool { return l.Scheduled != "" && l.Actual == "" }
+
+// LiveDetails asks videos.list (part=liveStreamingDetails, 1 unit a call of up
+// to 50 ids) and returns the details by id; an upload has no entry.
+func (c *Client) LiveDetails(ctx context.Context, ids []string) (map[string]Live, error) {
+	out := map[string]Live{}
+	for len(ids) > 0 {
+		n := min(len(ids), pageSize)
+		q := url.Values{"part": {"liveStreamingDetails"}, "id": {strings.Join(ids[:n], ",")}, "maxResults": {fmt.Sprint(pageSize)}}
+		ids = ids[n:]
+		var page struct {
+			Items []struct {
+				ID                   string `json:"id"`
+				LiveStreamingDetails struct {
+					ActualStartTime    string `json:"actualStartTime"`
+					ScheduledStartTime string `json:"scheduledStartTime"`
+				} `json:"liveStreamingDetails"`
+			} `json:"items"`
+		}
+		if err := c.get(ctx, "videos", q, &page); err != nil {
+			return nil, err
+		}
+		for _, it := range page.Items {
+			d := it.LiveStreamingDetails
+			if d.ActualStartTime != "" || d.ScheduledStartTime != "" {
+				out[it.ID] = Live{Actual: d.ActualStartTime, Scheduled: d.ScheduledStartTime}
+			}
+		}
+	}
+	return out, nil
+}

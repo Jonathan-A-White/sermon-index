@@ -25,6 +25,7 @@ type garbling struct {
 	itemCalls      int
 	healed         bool // the garbled entries are right from the second call of a playlist's page on
 	asked          map[string]int
+	live           map[string]Live // videos.list part=liveStreamingDetails: id -> details; none for an upload
 }
 
 func (g *garbling) client(t *testing.T) *Client {
@@ -34,8 +35,24 @@ func (g *garbling) client(t *testing.T) *Client {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/youtube/v3/videos":
-			g.videoCalls++
 			var items []map[string]any
+			if r.URL.Query().Get("part") == "liveStreamingDetails" {
+				for _, id := range strings.Split(r.URL.Query().Get("id"), ",") {
+					if l, ok := g.live[id]; ok {
+						d := map[string]any{}
+						if l.Scheduled != "" {
+							d["scheduledStartTime"] = l.Scheduled
+						}
+						if l.Actual != "" {
+							d["actualStartTime"] = l.Actual
+						}
+						items = append(items, map[string]any{"id": id, "liveStreamingDetails": d})
+					}
+				}
+				json.NewEncoder(w).Encode(map[string]any{"items": items})
+				return
+			}
+			g.videoCalls++
 			for _, id := range strings.Split(r.URL.Query().Get("id"), ",") {
 				if g.public[id] {
 					items = append(items, map[string]any{"id": id, "status": map[string]any{"privacyStatus": "public"}})
@@ -215,5 +232,58 @@ func TestJudgeKeepsTheOldRowOfAVideoThatIsStillPublic(t *testing.T) {
 	}
 	if res.Deleted != 1 || res.Retained != 1 {
 		t.Errorf("counts %d deleted, %d retained", res.Deleted, res.Retained)
+	}
+}
+
+// A video of a playlist that is scheduled and has not begun (a
+// scheduledStartTime and no actualStartTime) is no row until it has started;
+// an upload with no liveStreamingDetails is. A file that holds its line loses
+// it, and that is no deletion: videos.list is not asked about it (status) and
+// REPORT.md counts it apart, for scripts/refresh-brookfield.sh.
+func TestRunLeavesAnUpcomingStreamOutAndTakesItsOldLineOut(t *testing.T) {
+	out := t.TempDir()
+	if _, err := runAllen(t, &garbling{}, out); err != nil {
+		t.Fatal(err)
+	}
+	ids := idsOfRows(t, out)
+	if len(ids) < 3 {
+		t.Fatalf("%d rows in the fixtures' run", len(ids))
+	}
+	up, started := ids[0], ids[1]
+	g := &garbling{live: map[string]Live{
+		up:      {Scheduled: "2026-12-30T01:00:00Z"},
+		started: {Scheduled: "2026-12-16T01:00:00Z", Actual: "2026-12-16T01:00:09Z"},
+	}}
+	stdout, err := runAllen(t, g, out)
+	if err != nil {
+		t.Fatalf("the run was refused: %v", err)
+	}
+	got := idsOfRows(t, out)
+	if len(got) != len(ids)-1 {
+		t.Errorf("%d rows, want %d (the upcoming stream's line gone)", len(got), len(ids)-1)
+	}
+	for _, id := range got {
+		if id == up {
+			t.Errorf("the upcoming stream %s is a row", up)
+		}
+	}
+	has := false
+	for _, id := range got {
+		has = has || id == started
+	}
+	if !has {
+		t.Errorf("%s, which has started, is not a row", started)
+	}
+	rep, _ := os.ReadFile(filepath.Join(out, "REPORT.md"))
+	for _, want := range []string{"- Confirmed deleted, dropped: 0\n", "- Upcoming, taken out of the file: 1\n", up, "2026-12-30T01:00:00Z"} {
+		if !strings.Contains(string(rep), want) {
+			t.Errorf("REPORT.md lacks %q:\n%s", want, rep)
+		}
+	}
+	if !strings.Contains(stdout, "confirmed deleted 0") {
+		t.Errorf("the summary:\n%s", stdout)
+	}
+	if g.videoCalls != 1 {
+		t.Errorf("videos.list (status) was asked %d times, want 1 (the fixtures' private video alone)", g.videoCalls)
 	}
 }

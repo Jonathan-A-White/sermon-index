@@ -52,6 +52,11 @@ func (r *Result) Markdown() string {
 	w("  - no passage: %d\n", noPassage)
 	w("  - private or deleted: %d\n", r.Private())
 	w("- Confirmed deleted, dropped: %d\n", r.Deleted)
+	w("- Upcoming, taken out of the file: %d\n", r.UpcomingDropped)
+	w("- Upcoming livestreams left out: %d\n", len(r.Upcoming))
+	for _, u := range r.Upcoming {
+		w("  - `%s` %q: upcoming, scheduled for %s (a row once the stream has started)\n", u.ID, u.Title, u.Scheduled)
+	}
 	w("- Doubted and kept: %d (videos.list still returns them as public, so their old rows stay: %d)\n", len(r.Unconfirmed), r.Retained)
 	w("- Share of the listed videos with a passage: %.0f%% (%d of %d)\n", 100*r.Share(), len(r.Rows), r.Videos-r.Private())
 	w("- Date range: %s to %s\n", r.First, r.Last)
