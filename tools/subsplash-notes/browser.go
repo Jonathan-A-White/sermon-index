@@ -12,9 +12,10 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Jonathan-A-White/sermon-index/internal/rephilnum"
 )
 
 // MinPace is the least time between two page loads. A caller asking for less
@@ -275,22 +276,17 @@ func (i Item) Address() string { return sermonBase + i.Code + "-" + i.Slug }
 // Short is the item's share link: the short link its code makes.
 func (i Item) Short() string { return shortBase + i.Code }
 
-var (
-	rephilRE    = regexp.MustCompile(`(?i)^morning\s+rephil\b`)
-	rephilNumRE = regexp.MustCompile(`#\s*(\d+)`)
-)
+var rephilRE = regexp.MustCompile(`(?i)^morning\s+rephil\b`)
 
 // RephilNumber is 0 for a title that is not a Morning RePhil episode's, its
-// number when it prints one, and -1 when it prints none.
+// number when it prints one, and -1 when it prints none. The number is read as
+// tools/brookfield-youtube reads it (internal/rephilnum).
 func RephilNumber(title string) int {
 	if !rephilRE.MatchString(strings.TrimSpace(title)) {
 		return 0
 	}
-	if m := rephilNumRE.FindStringSubmatch(title); m != nil {
-		n, _ := strconv.Atoi(m[1])
-		if n > 0 {
-			return n
-		}
+	if n := rephilnum.Printed(title); n > 0 {
+		return n
 	}
 	return -1
 }

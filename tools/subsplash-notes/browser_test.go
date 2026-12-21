@@ -587,7 +587,10 @@ func TestBrowseRephil(t *testing.T) {
 	}
 }
 
-func TestBrowseRephilNumberByPosition(t *testing.T) {
+// An episode whose title prints no number is counted like brookfield-youtube
+// counts it: the next after the highest number before it, skipping the numbers
+// titles print. Not its place among all the episodes (mw-qtu3zvz.313).
+func TestBrowseRephilNumberAfterTheHighestBefore(t *testing.T) {
 	f, cfg := world(t)
 	cfg.EpisodePages = true
 	f.list = []Page{listPage(1,
@@ -602,10 +605,8 @@ func TestBrowseRephilNumberByPosition(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := read(t, cfg.Rephil)
-	// Two numbered, one not: by place among all, oldest = 1, so the special is 2
-	// and collides with #2 (as brookfield-youtube's REPORT.md says it may); it is
-	// kept, with a line saying so, never dropped.
-	if strings.Count(got, `"title":"Morning RePhil Special"`) != 1 || !strings.Contains(got, `"number":2,"title":"Morning RePhil Special"`) {
+	// After #1 comes 2, which #2 prints: so the special is 3.
+	if strings.Count(got, `"title":"Morning RePhil Special"`) != 1 || !strings.Contains(got, `"number":3,"title":"Morning RePhil Special"`) {
 		t.Errorf("rows:\n%s", got)
 	}
 }
@@ -758,5 +759,99 @@ func TestBrowseSeriesStopsOnA429(t *testing.T) {
 	// What the first page showed is written, nothing after the 429.
 	if got := read(t, cfg.Rephil); strings.Count(got, "\n") != 2 {
 		t.Errorf("rows:\n%s", got)
+	}
+}
+
+// rephilFile writes lines to the episodes file.
+func rephilFile(t *testing.T, cfg Config, lines ...string) {
+	t.Helper()
+	if err := os.WriteFile(cfg.Rephil, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const (
+	yt  = "https://www.youtube.com/watch?v="
+	shr = "https://brookfieldfirst.subspla.sh/"
+)
+
+// The 2026-12-21 run: the series page prints no number after #479, and the file
+// holds #480 and #481 (no share, their YouTube titles print a number) and an
+// unnumbered video. Each unnumbered episode goes by its share link onto the one
+// row of its day with no share, whatever that row's title says; the one with
+// no row is added after the highest number before it; the counted number of
+// the unnumbered row is counted again (mw-qtu3zvz.313).
+func TestBrowseSeriesOnlyNumbersUnnumberedEpisodesByDate(t *testing.T) {
+	f, cfg := world(t)
+	cfg.Series, cfg.SeriesOnly = seriesURL, true
+	rephilFile(t, cfg,
+		`{"number":479,"title":"Morning RePhil #479","date":"2026-11-13","url":"`+yt+`rephil479aaa","share":"`+shr+`a479xxx"}`,
+		`{"number":480,"title":"Morning RePhil #480","date":"2026-11-20","url":"`+yt+`a1x_g9kP71M"}`,
+		`{"number":481,"title":"Morning RePhil #481","date":"2026-11-30","url":"`+yt+`MznqGO5oI2U"}`,
+		`{"number":482,"title":"Morning RePhil","date":"2026-12-21","url":"`+yt+`a246pqcjWhM"}`,
+	)
+	eps := [][3]string{
+		{"Morning RePhil", "Dec 21, 2026", "p9hhtqc"},
+		{"Morning RePhil", "Dec 7, 2026", "cnhq4hr"},
+		{"Morning RePhil", "Nov 30, 2026", "95qqxrb"},
+		{"Morning RePhil", "Nov 20, 2026", "4mtb8cj"},
+		{"Morning RePhil #479", "Nov 13, 2026", "a479xxx"},
+	}
+	f.series = []Page{seriesPage(eps, 5)}
+	var out bytes.Buffer
+	if _, err := Browse(context.Background(), f, cfg, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	got := strings.Split(strings.TrimSpace(read(t, cfg.Rephil)), "\n")
+	want := []string{
+		`{"number":479,"title":"Morning RePhil #479","date":"2026-11-13","url":"` + yt + `rephil479aaa","share":"` + shr + `a479xxx"}`,
+		`{"number":480,"title":"Morning RePhil #480","date":"2026-11-20","url":"` + yt + `a1x_g9kP71M","share":"` + shr + `4mtb8cj"}`,
+		`{"number":481,"title":"Morning RePhil #481","date":"2026-11-30","url":"` + yt + `MznqGO5oI2U","share":"` + shr + `95qqxrb"}`,
+		`{"number":482,"title":"Morning RePhil","date":"2026-12-07","share":"` + shr + `cnhq4hr"}`,
+		`{"number":483,"title":"Morning RePhil","date":"2026-12-21","url":"` + yt + `a246pqcjWhM","share":"` + shr + `p9hhtqc"}`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("rows:\n%s\nwant:\n%s\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"), out.String())
+	}
+	if strings.Contains(out.String(), "by its place") {
+		t.Errorf("numbered by place:\n%s", out.String())
+	}
+	// A second run changes nothing.
+	before := read(t, cfg.Rephil)
+	f.more = 0
+	if _, err := Browse(context.Background(), f, cfg, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, cfg.Rephil) != before {
+		t.Errorf("a re-run changed the file:\n%s", read(t, cfg.Rephil))
+	}
+}
+
+// Two rows of one day with no share, or two unnumbered episodes of one day:
+// the doubt is reported and no share is put on either.
+func TestBrowseSeriesOnlyDoubtfulDaysGetNoShare(t *testing.T) {
+	f, cfg := world(t)
+	cfg.Series, cfg.SeriesOnly = seriesURL, true
+	rephilFile(t, cfg,
+		`{"number":10,"title":"Morning RePhil","date":"2026-12-01","url":"`+yt+`aaaaaaaaaaa"}`,
+		`{"number":11,"title":"Morning RePhil","date":"2026-12-01","url":"`+yt+`bbbbbbbbbbb"}`,
+		`{"number":12,"title":"Morning RePhil","date":"2026-12-02","url":"`+yt+`ccccccccccc"}`,
+	)
+	eps := [][3]string{
+		{"Morning RePhil", "Dec 2, 2026", "ddddddd"},
+		{"Morning RePhil", "Dec 2, 2026", "eeeeeee"},
+		{"Morning RePhil", "Dec 1, 2026", "fffffff"},
+	}
+	f.series = []Page{seriesPage(eps, 3)}
+	var out bytes.Buffer
+	if _, err := Browse(context.Background(), f, cfg, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	got := read(t, cfg.Rephil)
+	if strings.Contains(got, `"share"`) || strings.Count(got, "\n") != 3 {
+		t.Errorf("a share was written or a row added:\n%s\n%s", got, out.String())
+	}
+	if strings.Count(out.String(), "not written") < 3 {
+		t.Errorf("the doubts are not reported:\n%s", out.String())
 	}
 }

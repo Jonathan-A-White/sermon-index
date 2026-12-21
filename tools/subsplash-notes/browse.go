@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Jonathan-A-White/sermon-index/internal/rephilnum"
 	"github.com/Jonathan-A-White/sermon-index/internal/sources"
 )
 
@@ -372,34 +373,69 @@ func (r *browseRun) seriesItems(ctx context.Context, address string) ([]SeriesIt
 	}
 }
 
+// pendingEpisodes puts the episodes whose title prints no number on file. Each
+// page is read first (the list gives no date), then each is placed by its day
+// (placeUnnumbered): never by its place among all the episodes.
 func (r *browseRun) pendingEpisodes(ctx context.Context, pending []Item) error {
-	// A title with no number is numbered by its place among all the episodes,
-	// the oldest being 1: known only once the whole list has been read.
-	if len(pending) > 0 {
-		all := 0
-		for _, it := range r.seen {
-			if it.Rephil != 0 {
-				all++
-			}
+	type read struct {
+		it Item
+		ep Episode
+	}
+	var reads []read
+	days := map[string]int{}
+	for _, it := range pending {
+		if r.cfg.Limit > 0 && r.res.Visited >= r.cfg.Limit {
+			break
 		}
-		pos := map[string]int{}
-		k := all
-		for _, it := range r.seen {
-			if it.Rephil != 0 {
-				pos[it.Code] = k
-				k--
-			}
+		if r.onFile(it.Short()) {
+			continue
 		}
-		for _, it := range pending {
-			if r.cfg.Limit > 0 && r.res.Visited >= r.cfg.Limit {
-				break
-			}
-			if err := r.episode(ctx, it, pos[it.Code]); err != nil {
+		p, err := r.pb.Open(ctx, it.Address())
+		if err != nil {
+			return err
+		}
+		if err := Check(p, KindEpisode); err != nil {
+			return err
+		}
+		ep, err := ParseEpisode(p)
+		if err != nil {
+			return err
+		}
+		r.res.Visited++
+		reads = append(reads, read{it, ep})
+		days[ep.Date]++
+	}
+	for _, x := range reads {
+		if days[x.ep.Date] > 1 {
+			r.say("%s (%s): %d episodes of that day have no number in their titles, so none is told from another; not written", x.ep.Title, x.ep.Date, days[x.ep.Date])
+			continue
+		}
+		idx, added := r.putUnnumbered(x.ep.Title, x.ep.Date, x.it.Short())
+		if idx < 0 {
+			continue
+		}
+		if x.ep.Text != "" && added {
+			name := fmt.Sprintf("rephil-%s.txt", x.it.Code)
+			if err := r.keepText(name, x.ep.Text+"\n"); err != nil {
 				return err
 			}
+			r.rephil[idx].NotesFile = name
+		}
+		if err := r.commitEpisodes(); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// onFile is whether an episode with this share link is on file.
+func (r *browseRun) onFile(share string) bool {
+	for _, row := range r.rephil {
+		if row.Share == share {
+			return true
+		}
+	}
+	return false
 }
 
 // ---- sermons
@@ -762,15 +798,14 @@ func writeRephil(path string, rows []RephilRow) error {
 	return writeFileAtomic(path, buf.Bytes(), 0o644)
 }
 
-// episode puts one episode on file under number: a row already there for
-// that number gets its share link from the list and no page is loaded; any
-// other is read from its page. A row with a share link is done.
+// episode puts one episode whose title prints a number on file: a row already
+// there for that number gets its share link from the list and no page is
+// loaded; any other is read from its page. A row with a share link is done.
+// (An episode whose title prints none is pendingEpisodes's.)
 func (r *browseRun) episode(ctx context.Context, it Item, number int) error {
 	share := it.Short()
-	for _, row := range r.rephil {
-		if row.Share == share {
-			return nil
-		}
+	if r.onFile(share) {
+		return nil
 	}
 	if it.Rephil > 0 {
 		for i := range r.rephil {
@@ -801,11 +836,10 @@ func (r *browseRun) episode(ctx context.Context, it Item, number int) error {
 	}
 	r.res.Visited++
 	// The channel's list (YouTube) may hold the same episode under a title
-	// with no number, numbered by its place there: the row of that day with no
-	// share link is this episode.
+	// with no number: the row of that day with no share link is this episode.
 	for i := range r.rephil {
 		have := r.rephil[i]
-		if have.Share == "" && have.Date == ep.Date && (have.Number == number || RephilNumber(have.Title) == -1) {
+		if have.Share == "" && have.Date == ep.Date && (have.Number == number || rephilnum.Printed(have.Title) == 0) {
 			r.rephil[i].Share = share
 			r.res.Episodes++
 			r.say("%s (%s): the episode on file as '%s' (number %d); share link added", ep.Title, ep.Date, have.Title, have.Number)
@@ -816,24 +850,70 @@ func (r *browseRun) episode(ctx context.Context, it Item, number int) error {
 		}
 	}
 	row := RephilRow{Number: number, Title: ep.Title, Date: ep.Date, Share: share}
-	if it.Rephil == -1 {
-		r.say("%s: no number in its title; numbered %d by its place among all the episodes (1 is the oldest)", it.Title, number)
-	}
 	if ep.Text != "" {
 		row.NotesFile = fmt.Sprintf("rephil-%d.txt", number)
-		if it.Rephil == -1 {
-			row.NotesFile = fmt.Sprintf("rephil-%s.txt", it.Code)
-		}
 		if err := r.keepText(row.NotesFile, ep.Text+"\n"); err != nil {
 			return err
 		}
 	}
 	r.rephil = append(r.rephil, row)
+	if err := r.commitEpisodes(); err != nil {
+		return err
+	}
+	r.say("%s (%s): episode written", ep.Title, ep.Date)
+	return nil
+}
+
+// putUnnumbered puts on file an episode whose title prints no number, known
+// by its day and its share link. The row of that day with no share link is it,
+// whatever the row's title says (an episode YouTube lists under its own title);
+// with no such row it is added, its number counted by commitEpisodes; with
+// more than one it is reported and nothing is written, and the index is -1.
+// added says the row is new.
+func (r *browseRun) putUnnumbered(title, date, share string) (idx int, added bool) {
+	var bare []int
+	for i, row := range r.rephil {
+		if row.Share == "" && row.Date == date {
+			bare = append(bare, i)
+		}
+	}
+	switch len(bare) {
+	case 0:
+		r.rephil = append(r.rephil, RephilRow{Title: title, Date: date, Share: share})
+		r.res.Episodes++
+		r.say("%s (%s): no number in its title and no episode of that day on file; written, numbered by the rule brookfield-youtube counts by", title, date)
+		return len(r.rephil) - 1, true
+	case 1:
+		r.rephil[bare[0]].Share = share
+		r.res.Episodes++
+		r.say("%s (%s): the one episode of that day on file without a share link, '%s'; share link added", title, date, r.rephil[bare[0]].Title)
+		return bare[0], false
+	}
+	r.say("%s (%s): %d episodes on file for that day have no share link, so none can be told from another; not written, and the next run says it again", title, date, len(bare))
+	return -1, false
+}
+
+// recount numbers the episodes on file again, oldest first, by the rule both
+// tools share (internal/rephilnum): a number a title prints is kept, every
+// other is counted again, a line with a share link too.
+func (r *browseRun) recount() {
+	sort.SliceStable(r.rephil, func(i, j int) bool { return r.rephil[i].Date < r.rephil[j].Date })
+	printed := make([]int, len(r.rephil))
+	for i, row := range r.rephil {
+		printed[i] = rephilnum.Printed(row.Title)
+	}
+	numbers, _ := rephilnum.Count(printed)
+	for i := range r.rephil {
+		r.rephil[i].Number = numbers[i]
+	}
+}
+
+// commitEpisodes counts the numbers again and writes the file and the feed.
+func (r *browseRun) commitEpisodes() error {
+	r.recount()
 	if err := writeRephil(r.cfg.Rephil, r.rephil); err != nil {
 		return err
 	}
-	r.res.Episodes++
-	r.say("%s (%s): episode written", ep.Title, ep.Date)
 	return r.writeFeed()
 }
 
@@ -956,7 +1036,7 @@ func pdfText(path string) (string, error) {
 
 // series reads the series page, pressing View More until it shows every
 // episode, and writes each episode not yet on file: number (the title's,
-// else its place among all the episodes, the oldest being 1), title, date and
+// else counted as brookfield-youtube counts: the next after the highest before it), title, date and
 // share link. Rows are written after each load. An episode already on file
 // with a share link is left as it is; an episode on file from YouTube with no
 // share link (its number, or an unnumbered title of the same day) is given
@@ -980,7 +1060,7 @@ func (r *browseRun) series(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := r.putEpisodes(items, p.Total); err != nil {
+		if err := r.putEpisodes(items); err != nil {
 			return err
 		}
 		if !p.More || (p.Total > 0 && len(items) >= p.Total) || r.shared() >= p.Total && p.Total > 0 {
@@ -1010,31 +1090,32 @@ func (r *browseRun) shared() int {
 	return n
 }
 
-func (r *browseRun) putEpisodes(items []SeriesItem, total int) error {
-	changed := false
+// putEpisodes puts on file each episode the series page shows that is not on
+// file. An episode whose title prints a number goes onto the row with its
+// number, or the row of its day whose title prints none, else is added under
+// that number. One whose title prints none goes by its day (putUnnumbered);
+// two of one day are reported and written as neither.
+func (r *browseRun) putEpisodes(items []SeriesItem) error {
+	changed, recount := false, false
 	have := map[string]bool{}
 	for _, row := range r.rephil {
 		have[row.Share] = true
 	}
-	for idx, it := range items {
-		share := shortBase + it.Code
-		if have[share] {
-			continue
+	unnumbered := map[string]int{}
+	for _, it := range items {
+		if it.Number == 0 && !have[shortBase+it.Code] {
+			unnumbered[it.Date]++
 		}
-		number := it.Number
-		if number == 0 {
-			// Its place among all the episodes: known when the series has
-			// shown them all (total), counted from the oldest.
-			if total == 0 || idx >= total {
-				continue
-			}
-			number = total - idx
-			r.say("%s (%s): no number in its title; numbered %d by its place among all the episodes (1 is the oldest)", it.Title, it.Date, number)
+	}
+	for _, it := range items {
+		share := shortBase + it.Code
+		if have[share] || it.Number == 0 {
+			continue
 		}
 		filled := false
 		for i := range r.rephil {
 			row := r.rephil[i]
-			if row.Share == "" && (row.Number == number && it.Number > 0 || row.Date == it.Date && (row.Number == number || RephilNumber(row.Title) == -1)) {
+			if row.Share == "" && (row.Number == it.Number || row.Date == it.Date && rephilnum.Printed(row.Title) == 0) {
 				r.rephil[i].Share = share
 				filled = true
 				r.say("%s (%s): share link added to the episode on file", it.Title, it.Date)
@@ -1042,15 +1123,33 @@ func (r *browseRun) putEpisodes(items []SeriesItem, total int) error {
 			}
 		}
 		if !filled {
-			r.rephil = append(r.rephil, RephilRow{Number: number, Title: it.Title, Date: it.Date, Share: share})
+			r.rephil = append(r.rephil, RephilRow{Number: it.Number, Title: it.Title, Date: it.Date, Share: share})
 			r.say("%s (%s): episode written", it.Title, it.Date)
+			recount = true
 		}
 		have[share] = true
 		r.res.Episodes++
 		changed = true
 	}
+	for _, it := range items {
+		share := shortBase + it.Code
+		if have[share] || it.Number != 0 {
+			continue
+		}
+		if unnumbered[it.Date] > 1 {
+			r.say("%s (%s): %d episodes of that day have no number in their titles, so none is told from another; not written", it.Title, it.Date, unnumbered[it.Date])
+			continue
+		}
+		if idx, _ := r.putUnnumbered(it.Title, it.Date, share); idx >= 0 {
+			have[share] = true
+			changed, recount = true, true
+		}
+	}
 	if !changed {
 		return nil
+	}
+	if recount {
+		return r.commitEpisodes()
 	}
 	if err := writeRephil(r.cfg.Rephil, r.rephil); err != nil {
 		return err
