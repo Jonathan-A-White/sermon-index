@@ -20,9 +20,13 @@ Written by `go run ./tools/allennolan-youtube` from the YouTube Data API v3 (cha
 - Skipped: 124 (every video of a book playlist is a row or is counted here)
   - no passage: 124
   - private or deleted: 0
+- Confirmed deleted, dropped: 0
+- Upcoming, taken out of the file: 0
+- Upcoming livestreams left out: 0
+- Doubted and kept: 0 (videos.list still returns them as public, so their old rows stay: 0)
 - Share of the listed videos with a passage: 52% (134 of 258)
 - Date range: 2018-11-13 to 2025-10-22
-- Quota used: 41 units (1 channels.list, 40 playlists.list and playlistItems.list, 1 unit each; the daily allowance is 10,000)
+- Quota used: 47 units (1 channels.list, 46 playlists.list and playlistItems.list, 1 unit each; the daily allowance is 10,000)
 
 ## Stop rule
 
