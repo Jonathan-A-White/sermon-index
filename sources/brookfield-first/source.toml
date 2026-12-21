@@ -4,12 +4,12 @@
 #   YOUTUBE_API_KEY="$(mw secrets get youtube_api_key)" go run ./tools/brookfield-youtube
 #
 # from YouTube's official Data API (v3): channels.list, playlistItems.list and videos.list
-# (the start times of the Morning RePhil episodes), public metadata only, with a key. This file is rewritten by every run; edit
+# (the live details of every video: an upcoming stream is left out), public metadata only, with a key. This file is rewritten by every run; edit
 # the tool, not the file. Nothing is downloaded: no video, no audio, no caption.
 #
 # What the tool counted (REPORT.md lists what it could not sort):
 #   534 videos seen, 360 sermons, 238 with a preacher, 347 with a passage
-#   (2 of them series, matched by no passage), 228 Morning RePhil episodes
+#   (2 of them series, matched by no passage), 226 Morning RePhil episodes
 #   (in data/morning-rephil.jsonl, not here), dates 2020-03-15 to 2026-12-21.
 #   344 of them carry the title, preacher and passage of the church's own list
 #   (passages.tsv, merged by date; see REPORT.md).

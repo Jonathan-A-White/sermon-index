@@ -8,11 +8,13 @@ Written by `go run ./tools/brookfield-youtube` from the YouTube Data API v3 (cha
 
 - Videos seen: 534 (the entries of the channel's uploads playlist)
 - Skipped: 0
+- Upcoming, taken out of the file, sermons: 0
+- Upcoming, taken out of the file, Morning RePhil: 2
 - Sermons: 360 (every video that is not a Morning RePhil), in `rows.jsonl`
   - with a preacher: 238
   - with a passage: 347 (series among them: 2, each a text over more than 3 chapters, kept with its first chapter and matched by no passage)
   - with neither: 11
-- Morning RePhil episodes: 228, in `data/morning-rephil.jsonl`
+- Morning RePhil episodes: 226, in `data/morning-rephil.jsonl`
 - Date range: 2020-03-15 to 2026-12-21
 - Quota used: 16 units (channels.list, playlistItems.list and videos.list, 1 unit a call; the daily allowance is 10,000)
 
@@ -29,10 +31,11 @@ Sundays of the newest sermon's year with no sermon row, so no video on the chann
 - **Descriptions that print a sermon title: 26.** The title of the sermon is not kept (the story keeps only the video's own title, and the licence note keeps description text out); the preacher and the passage beside it are.
 - **Passages the book table refuses: 0**.
 - **Entries skipped: 0** (none was private, deleted or listed twice).
-- **Morning RePhil episodes whose title carries no number: 3**. Each takes the number Subsplash gave it (the share link in the file, from the series page `subsplash-notes browse` reads), else is **counted**: the next after the highest number a title prints or Subsplash gave among the episodes published before it (or, with none before it, its place in publish order, 1 being the oldest). A counted number is not kept from one run to the next, and is only a guess until `browse` fills the real one, so check it against the series:
-  - `vz5jGes6Xcc`: number 482, counted
-  - `lqeqmwixWss`: number 483, counted
-  - `a246pqcjWhM`: number 484, counted
+- **Upcoming livestreams left out: 2** (scheduled, not begun: no episode, row or number until the stream has started):
+  - `vz5jGes6Xcc` "Morning RePhil": upcoming, scheduled for 2026-12-25T15:00:00Z
+  - `lqeqmwixWss` "Morning RePhil": upcoming, scheduled for 2026-12-28T15:00:00Z
+- **Morning RePhil episodes whose title carries no number: 1**. Each takes the number Subsplash gave it (the share link in the file, from the series page `subsplash-notes browse` reads), else is **counted**: the next after the highest number a title prints or Subsplash gave among the episodes published before it (or, with none before it, its place in publish order, 1 being the oldest). A counted number is not kept from one run to the next, and is only a guess until `browse` fills the real one, so check it against the series:
+  - `a246pqcjWhM`: number 482, counted
 
 ## The church's list
 
