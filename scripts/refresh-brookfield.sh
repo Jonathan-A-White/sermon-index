@@ -25,6 +25,12 @@
 #      output is still kept: one source's failure never holds the other's
 #      refresh back) and, once the steps below are done, exits non-zero (the
 #      timer's OnFailure= then tells the Mayor); the stamp is not touched;
+#   3b. the guard: a list that fell by more than REFRESH_MAX_DROP_PCT percent
+#      (default 2) of what HEAD holds (the lines of brookfield-first's and
+#      allennolan's rows.jsonl, of data/morning-rephil.jsonl, and the "Merged
+#      into a row" count of brookfield-first's REPORT.md, which is how many of
+#      passages.tsv matched) is not committed: that source's paths are put back
+#      as in 3, both counts are printed, and the run exits non-zero at the end;
 #   4. if the output changed, commits the changed paths; pushes any commit the
 #      remote does not have yet (so a push that was refused is retried by the
 #      next run);
@@ -72,6 +78,9 @@ DATA="$BF_DATA $AN_DATA"
 STATE=$H/.local/state/sermon-index
 LOCK=$STATE/brookfield.lock
 LOCK_WAIT=${REFRESH_LOCK_WAIT:-1800}
+# A list that lost more than this percent of what the last commit holds is not
+# committed (see the guard below).
+MAX_DROP_PCT=${REFRESH_MAX_DROP_PCT:-2}
 
 die() { echo "refresh-brookfield: $*" >&2; exit 1; }
 
@@ -88,6 +97,35 @@ git merge -q --ff-only "origin/$BRANCH" || die "$BRANCH has diverged from origin
 
 key=$("$MW" secrets get youtube_api_key) || die "mw secrets get youtube_api_key failed; nothing was fetched"
 [ -n "$key" ] || die "the vault holds an empty youtube_api_key; nothing was fetched"
+
+# THE GUARD. A tool that exits 0 may still have written a short list: on
+# 2026-12-21 16:00Z the API gave 49 entries of the uploads playlist as "Deleted
+# video", the tool skipped them and wrote 311 sermons for 359 (the church's list
+# matched 296 of 344), and it was committed; the run two hours later put them
+# back. So each list is counted before and after: the lines of rows.jsonl of both
+# sources and of data/morning-rephil.jsonl, and the "Merged into a row" count of
+# brookfield-first's REPORT.md (how many of the church's passages.tsv matched). A
+# count that fell by more than MAX_DROP_PCT percent of what HEAD holds is a
+# refusal that names both counts.
+lines_head() { git show "HEAD:$1" 2>/dev/null | wc -l | tr -d ' '; }
+lines_now() { if [ -f "$1" ]; then wc -l < "$1" | tr -d ' '; else echo 0; fi; }
+merged_of() { sed -n 's/^- Merged into a row: \([0-9][0-9]*\).*/\1/p' | head -n 1; }
+# shrunk NAME OLD NEW: say so (to stderr) and return 0 when NEW fell below OLD by more than MAX_DROP_PCT percent.
+shrunk() {
+	[ "$3" -lt "$2" ] || return 1
+	[ $(( ($2 - $3) * 100 )) -gt $(( $2 * MAX_DROP_PCT )) ] || return 1
+	echo "refresh-brookfield: $1 would shrink: $2 -> $3 (more than ${MAX_DROP_PCT}% lost); not committed" >&2
+	return 0
+}
+# check_shrink LABEL PATHS FILE...: for each FILE, compare HEAD with the working copy.
+check_shrink() {
+	_bad=
+	for _f in "$@"; do
+		_o=$(lines_head "$_f"); _n=$(lines_now "$_f")
+		shrunk "$_f" "$_o" "$_n" && _bad=1
+	done
+	[ -z "$_bad" ]
+}
 
 # A prefix assignment puts the key in the environment of one command each. A
 # tool that fails has its paths put back, and the run goes on with the other's
@@ -106,6 +144,28 @@ if ! YOUTUBE_API_KEY=$key "$GO" run ./tools/allennolan-youtube; then
 	FAILED="$FAILED allennolan-youtube"
 fi
 key=
+
+# The guard: a list that shrank is put back and the run fails at the end, as a
+# tool's failure does; the other source is kept.
+if [ -z "$(echo "$FAILED" | grep -w brookfield-youtube)" ]; then
+	_oldm=$( { git show HEAD:sources/brookfield-first/REPORT.md 2>/dev/null || true; } | merged_of)
+	_newm=$( { cat sources/brookfield-first/REPORT.md 2>/dev/null || true; } | merged_of)
+	_sh=
+	check_shrink sources/brookfield-first/rows.jsonl data/morning-rephil.jsonl || _sh=1
+	if [ -n "$_oldm" ] && [ -n "$_newm" ] && shrunk "the church's list matches (passages.tsv, REPORT.md 'Merged into a row')" "$_oldm" "$_newm"; then _sh=1; fi
+	if [ -n "$_sh" ]; then
+		# shellcheck disable=SC2086
+		git checkout -q -- $BF_DATA
+		FAILED="$FAILED brookfield-youtube(shrunk)"
+	fi
+fi
+if [ -z "$(echo "$FAILED" | grep -w allennolan-youtube)" ]; then
+	if ! check_shrink sources/allennolan/rows.jsonl; then
+		# shellcheck disable=SC2086
+		git checkout -q -- $AN_DATA
+		FAILED="$FAILED allennolan-youtube(shrunk)"
+	fi
+fi
 
 # shellcheck disable=SC2086
 if [ -n "$(git status --porcelain -- $DATA)" ]; then

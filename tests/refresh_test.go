@@ -34,7 +34,8 @@ case "$2" in
 	fail) echo "allennolan-youtube: playlists.list: 403 quota exceeded" >&2; exit 1 ;;
 	partial) echo garbage > sources/allennolan/rows.jsonl; echo "allennolan-youtube: disk full" >&2; exit 1 ;;
 	esac
-	printf '%s\n' "${FAKE_ALLEN_ROWS:-old allen row}" > sources/allennolan/rows.jsonl
+	if [ -n "$FAKE_ALLEN_N" ]; then seq 1 "$FAKE_ALLEN_N" | sed 's/^/allen row /' > sources/allennolan/rows.jsonl
+	else printf '%s\n' "${FAKE_ALLEN_ROWS:-old allen row}" > sources/allennolan/rows.jsonl; fi
 	echo "wrote allennolan"
 	exit 0
 	;;
@@ -45,8 +46,11 @@ case "$FAKE_FETCH" in
 fail) echo "brookfield-youtube: playlistItems.list: 403 quota exceeded" >&2; exit 1 ;;
 partial) echo garbage > sources/brookfield-first/rows.jsonl; echo "brookfield-youtube: disk full" >&2; exit 1 ;;
 esac
-printf '%s\n' "$FAKE_ROWS" > sources/brookfield-first/rows.jsonl
-printf '{"number":1}\n' > data/morning-rephil.jsonl
+if [ -n "$FAKE_ROWS_N" ]; then seq 1 "$FAKE_ROWS_N" | sed 's/^/row /' > sources/brookfield-first/rows.jsonl
+else printf '%s\n' "$FAKE_ROWS" > sources/brookfield-first/rows.jsonl; fi
+if [ -n "$FAKE_REPHIL_N" ]; then seq 1 "$FAKE_REPHIL_N" | sed 's/.*/{"number":&}/' > data/morning-rephil.jsonl
+else printf '{"number":1}\n' > data/morning-rephil.jsonl; fi
+if [ -n "$FAKE_MERGED" ]; then printf -- '- Entries in the list: 100\n- Merged into a row: %s\n' "$FAKE_MERGED" > sources/brookfield-first/REPORT.md; fi
 echo "wrote $FAKE_ROWS"
 `
 
@@ -700,5 +704,103 @@ func TestStaleMessageAndRefreshUnitNameAllennolan(t *testing.T) {
 	}
 	if !strings.Contains(string(b), "allennolan") {
 		t.Error("the refresh service does not say it also refreshes allennolan")
+	}
+}
+
+// bigBaseline replaces the rig's one-line files with 100 rows of Brookfield
+// First, 100 Morning RePhil episodes and 100 rows of allennolan, and a report
+// that says 90 entries of the church's list were merged, and commits and
+// pushes them: the sizes a drop is measured against.
+func (r *refreshRig) bigBaseline() {
+	r.t.Helper()
+	gen := func(n int, prefix string, json bool) string {
+		var b strings.Builder
+		for i := 1; i <= n; i++ {
+			if json {
+				b.WriteString("{\"number\":" + strconv.Itoa(i) + "}\n")
+			} else {
+				b.WriteString(prefix + strconv.Itoa(i) + "\n")
+			}
+		}
+		return b.String()
+	}
+	for rel, body := range map[string]string{
+		"sources/brookfield-first/rows.jsonl": gen(100, "row ", false),
+		"sources/allennolan/rows.jsonl":       gen(100, "allen row ", false),
+		"data/morning-rephil.jsonl":           gen(100, "", true),
+		"sources/brookfield-first/REPORT.md":  "- Entries in the list: 100\n- Merged into a row: 90\n",
+	} {
+		if err := os.WriteFile(filepath.Join(r.clone, rel), []byte(body), 0o644); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+	git(r.t, r.clone, "add", ".")
+	git(r.t, r.clone, "commit", "-m", "big baseline")
+	git(r.t, r.clone, "push", "origin", "main")
+}
+
+// A run whose output has lost more than 2% of a list, or of the church's list
+// matches, is not committed: it exits non-zero with both counts, and the files
+// are as they were. The 16:00Z run of 2026-12-21 wrote 311 sermons for 359
+// (and 296 matches for 344) because the API gave 49 entries of the playlist as
+// "Deleted video".
+func TestRefreshRefusesAShrunkList(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		env     []string
+		file    string // the file whose old count is named
+		counts  string // "100 ... 50" as the message must give them
+		leaveOK []string
+	}{
+		{"brookfield rows", []string{"FAKE_ROWS_N=52", "FAKE_MERGED=90"}, "sources/brookfield-first/rows.jsonl", "100 -> 52", nil},
+		{"church list matches", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=50"}, "sources/brookfield-first/rows.jsonl", "90 -> 50", nil},
+		{"morning rephil", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=60"}, "data/morning-rephil.jsonl", "100 -> 60", nil},
+		{"allennolan", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=100", "FAKE_ALLEN_N=40"}, "sources/allennolan/rows.jsonl", "100 -> 40", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRefreshRig(t)
+			r.bigBaseline()
+			old := time.Now().Add(-10 * 24 * time.Hour)
+			r.writeStamp(old)
+			before := r.file(tc.file)
+			head := git(t, r.clone, "rev-parse", "HEAD")
+			out, code := r.run("scripts/refresh-brookfield.sh", append([]string{"FAKE_FETCH=ok", "FAKE_ALLEN_N=100", "FAKE_REPHIL_N=100"}, tc.env...)...)
+			if code == 0 {
+				t.Fatalf("exit 0 though the list shrank:\n%s", out)
+			}
+			if !strings.Contains(out, tc.counts) {
+				t.Errorf("the message does not give both counts %q:\n%s", tc.counts, out)
+			}
+			if got := git(t, r.clone, "rev-parse", "HEAD"); got != head {
+				t.Errorf("a shrunk list was committed (%s -> %s)", head, got)
+			}
+			if got := r.file(tc.file); got != before {
+				t.Errorf("%s was not put back", tc.file)
+			}
+			if st := git(t, r.clone, "status", "--porcelain"); st != "" {
+				t.Errorf("the tree is not clean after the refusal:\n%s", st)
+			}
+			b, _ := os.ReadFile(r.stamp())
+			if strings.TrimSpace(string(b)) != strconv.FormatInt(old.Unix(), 10) {
+				t.Errorf("a refused run moved the stamp to %q", b)
+			}
+		})
+	}
+}
+
+// A normal run, which loses a row or two (a video made private) and gains
+// others, still commits.
+func TestRefreshWithASmallDropStillCommits(t *testing.T) {
+	r := newRefreshRig(t)
+	r.bigBaseline()
+	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH=ok", "FAKE_ROWS_N=99", "FAKE_MERGED=89", "FAKE_REPHIL_N=102", "FAKE_ALLEN_N=100")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	if got := r.commits(); got != "3" {
+		t.Errorf("commits = %s, want 3 (the baseline and the refresh)", got)
+	}
+	if got := git(t, r.clone, "rev-parse", "HEAD"); got != git(t, r.origin, "rev-parse", "main") {
+		t.Error("the commit was not pushed")
 	}
 }

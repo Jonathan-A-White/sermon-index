@@ -701,7 +701,7 @@ func TestRefreshTakesTheLockAndTellsTheHourlyRunWhatItLoaded(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(h.stubs, "go"), []byte(fakeGoRefresh), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	out, code := h.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=new row")
+	out, code := h.run("scripts/refresh-brookfield.sh", "FAKE_ROWS_N=5")
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
