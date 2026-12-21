@@ -185,7 +185,10 @@ func TestRunKeepsNumbersAndReportsLikeTheHourlyMerge(t *testing.T) {
 		t.Errorf("the unnumbered video lost its number or kept a stale date:\n%s", b)
 	}
 	for _, r := range reqs {
-		if r.URL.Path != "/youtube/v3/videos" {
+		// The Morning RePhil call (part=liveStreamingDetails) asks about the
+		// episodes alone; the call about a doubted video (part=status) is
+		// another (see doubts.go).
+		if r.URL.Path != "/youtube/v3/videos" || r.URL.Query().Get("part") != "liveStreamingDetails" {
 			continue
 		}
 		ids := r.URL.Query().Get("id")
