@@ -1,0 +1,16 @@
+# Runs sermon-index-allennolan-refresh.service once a week, on Mondays at 18:00
+# UTC. PROVISIONAL: YouTube's rule is 30 days on keeping API data, so weekly is
+# a choice, not the rule; sermon-index-allennolan-stale.timer speaks at 27 days.
+# A run spends about 20 units of the YouTube Data API's 10,000 a day.
+# For `systemctl --user`.
+[Unit]
+Description=Every week, regenerate allennolan's YouTube list
+
+[Timer]
+OnCalendar=Mon *-*-* 18:00:00 UTC
+# A host that was off at a run time runs the refresh when it wakes.
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

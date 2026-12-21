@@ -304,7 +304,6 @@ func TestInstallWritesWhatItSays(t *testing.T) {
 		"DATABASE_URL=postgres://sermons:" + pw + "@127.0.0.1:5433/sermons",
 		"SERMONS_ADDR=10.88.0.2:8790",
 		"SERMONS_ORIGINS=https://lampas.allmymind.org,http://localhost:5173",
-		"SERMONS_REPHIL=" + filepath.Join(r.root, "data/morning-rephil.jsonl"),
 	} {
 		if !strings.Contains(env, want) {
 			t.Errorf("env lacks %s:\n%s", want, strings.ReplaceAll(env, pw, "<pw>"))
@@ -557,5 +556,112 @@ func TestUninstallPrintsTheDockerLineThroughSgWhenRefused(t *testing.T) {
 	}
 	if strings.Contains(out, "sg docker") || !strings.Contains(out, "  docker run --rm -v ") {
 		t.Errorf("the printed docker line is not the plain one:\n%s", out)
+	}
+}
+
+// oldUnits are the units of the church-sermon collection, which ended on
+// 2026-12-21: the install takes them off a home that still has them.
+var oldUnits = []string{
+	"sermon-index-brookfield-refresh.timer", "sermon-index-brookfield-stale.timer",
+	"sermon-index-brookfield-complete.timer", "sermon-index-subsplash-hourly.timer",
+	"sermon-index-brookfield-refresh.service", "sermon-index-brookfield-stale.service",
+	"sermon-index-brookfield-complete.service", "sermon-index-subsplash-hourly.service",
+}
+
+var allennolanTimers = []string{"sermon-index-allennolan-refresh.timer", "sermon-index-allennolan-stale.timer"}
+
+// seedOldUnits puts the four old timers and their services in the rig's home
+// as an earlier install left them, the timers enabled and active.
+func (r *rig) seedOldUnits() {
+	r.t.Helper()
+	units := r.path(".config/systemd/user")
+	if err := os.MkdirAll(units, 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.MkdirAll(r.state, 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	for _, u := range oldUnits {
+		if err := os.WriteFile(filepath.Join(units, u), []byte("[Unit]\nDescription=old\n"), 0o644); err != nil {
+			r.t.Fatal(err)
+		}
+		if strings.HasSuffix(u, ".timer") {
+			for _, p := range []string{"enabled-", "active-"} {
+				if err := os.WriteFile(filepath.Join(r.state, p+u), nil, 0o644); err != nil {
+					r.t.Fatal(err)
+				}
+			}
+		}
+	}
+}
+
+func TestInstallTakesTheFourOldUnitsOffAndEnablesOnlyAllennolans(t *testing.T) {
+	r := newRig(t)
+	r.seedOldUnits()
+	out := r.install()
+	c := r.calls()
+	for _, u := range oldUnits {
+		if _, err := os.Stat(r.path(".config/systemd/user/" + u)); !os.IsNotExist(err) {
+			t.Errorf("%s is still installed", u)
+		}
+		if !strings.Contains(c, "systemctl --user disable --now "+u) {
+			t.Errorf("%s was not stopped and disabled:\n%s", u, c)
+		}
+		if _, err := os.Stat(filepath.Join(r.state, "enabled-"+u)); !os.IsNotExist(err) {
+			t.Errorf("%s is still enabled", u)
+		}
+		if strings.Contains(c, "enable --now "+u) {
+			t.Errorf("%s was enabled again", u)
+		}
+	}
+	if !strings.Contains(out, "removed") {
+		t.Errorf("the install does not say it removed the old units:\n%s", out)
+	}
+	// Only allennolan's timers are enabled and started.
+	for _, timer := range allennolanTimers {
+		if !strings.Contains(c, "systemctl --user enable --now "+timer) {
+			t.Errorf("%s was not enabled and started:\n%s", timer, c)
+		}
+	}
+	for _, line := range strings.Split(c, "\n") {
+		if strings.HasPrefix(line, "systemctl --user enable") && !strings.Contains(line, "sermon-index-pg.service") &&
+			!strings.Contains(line, "sermon-index.service") && !strings.Contains(line, "allennolan") {
+			t.Errorf("the install enabled something that is not allennolan's: %s", line)
+		}
+	}
+	// The stop comes before the daemon-reload that forgets the files.
+	if strings.Index(c, "disable --now sermon-index-brookfield-refresh.timer") > strings.LastIndex(c, "daemon-reload") {
+		t.Errorf("the units were removed after the last daemon-reload:\n%s", c)
+	}
+	// A second install has nothing more to remove.
+	r.clearCalls()
+	second := r.install()
+	if !strings.Contains(second, "nothing changed") {
+		t.Errorf("the second install did not say nothing changed:\n%s", second)
+	}
+}
+
+func TestUninstallRemovesTheOldUnitsToo(t *testing.T) {
+	r := newRig(t)
+	r.seedOldUnits()
+	r.install()
+	// A home that gained old units again (a restored backup) is cleaned too.
+	r.seedOldUnits()
+	r.clearCalls()
+	if out, code := r.run("scripts/uninstall-laptop.sh"); code != 0 {
+		t.Fatalf("uninstall exited %d:\n%s", code, out)
+	}
+	for _, u := range append(append([]string{}, oldUnits...), "sermon-index-allennolan-refresh.service", "sermon-index-allennolan-stale.service") {
+		if _, err := os.Stat(r.path(".config/systemd/user/" + u)); !os.IsNotExist(err) {
+			t.Errorf("%s is still there", u)
+		}
+	}
+	for _, u := range append(append([]string{}, oldUnits...), allennolanTimers...) {
+		if !strings.HasSuffix(u, ".timer") {
+			continue
+		}
+		if !strings.Contains(r.calls(), "systemctl --user disable --now "+u) {
+			t.Errorf("uninstall did not disable %s:\n%s", u, r.calls())
+		}
 	}
 }

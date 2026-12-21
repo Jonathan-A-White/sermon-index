@@ -47,21 +47,6 @@ func TestLogosSourceHomepageIsItsResource(t *testing.T) {
 	}
 }
 
-// Brookfield First's credit link is the church's Subsplash media page, and the
-// source is not named for YouTube.
-func TestBrookfieldFirstHomepageIsSubsplash(t *testing.T) {
-	var s Source
-	if _, err := toml.DecodeFile("../../sources/brookfield-first/source.toml", &s); err != nil {
-		t.Fatal(err)
-	}
-	if s.Homepage != "https://subsplash.com/u/brookfieldfirst/media" {
-		t.Errorf("homepage %q", s.Homepage)
-	}
-	if strings.Contains(s.Name, "YouTube") || !strings.Contains(s.Name, "Subsplash") {
-		t.Errorf("name %q", s.Name)
-	}
-}
-
 // No source's credit link is a bare site root (https://archive.org,
 // https://www.youtube.com, https://logos.com): it must open the thing the
 // source is made from. Henry's is the Archive's Miscellaneous Works, the book

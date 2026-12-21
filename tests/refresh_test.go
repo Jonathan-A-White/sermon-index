@@ -1,7 +1,7 @@
 package tests
 
-// Tests of the Brookfield First refresh: scripts/refresh-brookfield.sh,
-// scripts/check-brookfield-stale.sh and the four units in deploy/laptop that
+// Tests of allennolan's refresh: scripts/refresh-allennolan.sh,
+// scripts/check-allennolan-stale.sh and the four units in deploy/laptop that
 // run them. The refresh runs in a temporary clone with a bare repository as
 // its origin, with `go` and `mw` replaced by fakes: nothing here reaches
 // YouTube, the vault or the real home.
@@ -19,43 +19,25 @@ import (
 
 const fakeKey = "fake-key-for-test-7731"
 
-// fakeGoRefresh answers "go run ./tools/brookfield-youtube" the way the tool
-// does: it writes the three data files from FAKE_ROWS, or (FAKE_FETCH=fail)
-// writes nothing and exits 1 as the tool does when the API refuses, or
-// (FAKE_FETCH=partial) leaves a half-written file behind and exits 1. It logs
-// that the key reached its environment, never the key.
+// fakeGoRefresh answers "go run ./tools/allennolan-youtube" the way the tool
+// does: it writes rows.jsonl from FAKE_ALLEN_ROWS (or FAKE_ALLEN_N lines), or
+// (FAKE_ALLEN=fail) writes nothing and exits 1 as the tool does when the API
+// refuses, or (FAKE_ALLEN=partial) leaves a half-written file behind and exits
+// 1. It logs that the key reached its environment, never the key.
 const fakeGoRefresh = `#!/bin/sh
 echo "go $*" >> "$FAKE_LOG"
 [ "$1" = run ] || exit 2
 [ -n "$YOUTUBE_API_KEY" ] && echo "key-in-environment $2" >> "$FAKE_LOG"
-case "$2" in
-./tools/allennolan-youtube)
-	case "$FAKE_ALLEN" in
-	fail) echo "allennolan-youtube: playlists.list: 403 quota exceeded" >&2; exit 1 ;;
-	partial) echo garbage > sources/allennolan/rows.jsonl; echo "allennolan-youtube: disk full" >&2; exit 1 ;;
-	esac
-	if [ -n "$FAKE_ALLEN_N" ]; then seq 1 "$FAKE_ALLEN_N" | sed 's/^/allen row /' > sources/allennolan/rows.jsonl
-	else printf '%s\n' "${FAKE_ALLEN_ROWS:-old allen row}" > sources/allennolan/rows.jsonl; fi
-	if [ -n "$FAKE_ALLEN_DELETED" ]; then printf -- '- Confirmed deleted, dropped: %s\n' "$FAKE_ALLEN_DELETED" > sources/allennolan/REPORT.md; fi
-	if [ -n "$FAKE_ALLEN_UPCOMING" ]; then printf -- '- Upcoming, taken out of the file: %s\n' "$FAKE_ALLEN_UPCOMING" >> sources/allennolan/REPORT.md; fi
-	echo "wrote allennolan"
-	exit 0
-	;;
-./tools/brookfield-youtube) ;;
-*) exit 2 ;;
+[ "$2" = ./tools/allennolan-youtube ] || exit 2
+case "$FAKE_ALLEN" in
+fail) echo "allennolan-youtube: playlists.list: 403 quota exceeded" >&2; exit 1 ;;
+partial) echo garbage > sources/allennolan/rows.jsonl; echo "allennolan-youtube: disk full" >&2; exit 1 ;;
 esac
-case "$FAKE_FETCH" in
-fail) echo "brookfield-youtube: playlistItems.list: 403 quota exceeded" >&2; exit 1 ;;
-partial) echo garbage > sources/brookfield-first/rows.jsonl; echo "brookfield-youtube: disk full" >&2; exit 1 ;;
-esac
-if [ -n "$FAKE_ROWS_N" ]; then seq 1 "$FAKE_ROWS_N" | sed 's/^/row /' > sources/brookfield-first/rows.jsonl
-else printf '%s\n' "$FAKE_ROWS" > sources/brookfield-first/rows.jsonl; fi
-if [ -n "$FAKE_REPHIL_N" ]; then seq 1 "$FAKE_REPHIL_N" | sed 's/.*/{"number":&}/' > data/morning-rephil.jsonl
-else printf '{"number":1}\n' > data/morning-rephil.jsonl; fi
-if [ -n "$FAKE_MERGED" ]; then printf -- '- Entries in the list: 100\n- Merged into a row: %s\n' "$FAKE_MERGED" > sources/brookfield-first/REPORT.md; fi
-if [ -n "$FAKE_DELETED" ]; then printf -- '- Confirmed deleted, sermons dropped: %s\n- Confirmed deleted, Morning RePhil dropped: %s\n' "$FAKE_DELETED" "${FAKE_DELETED_REPHIL:-0}" >> sources/brookfield-first/REPORT.md; fi
-if [ -n "$FAKE_UPCOMING" ]; then printf -- '- Upcoming, taken out of the file, sermons: %s\n- Upcoming, taken out of the file, Morning RePhil: %s\n' "$FAKE_UPCOMING" "${FAKE_UPCOMING_REPHIL:-0}" >> sources/brookfield-first/REPORT.md; fi
-echo "wrote $FAKE_ROWS"
+if [ -n "$FAKE_ALLEN_N" ]; then seq 1 "$FAKE_ALLEN_N" | sed 's/^/allen row /' > sources/allennolan/rows.jsonl
+else printf '%s\n' "${FAKE_ALLEN_ROWS:-old allen row}" > sources/allennolan/rows.jsonl; fi
+if [ -n "$FAKE_ALLEN_DELETED" ]; then printf -- '- Confirmed deleted, dropped: %s\n' "$FAKE_ALLEN_DELETED" > sources/allennolan/REPORT.md; fi
+if [ -n "$FAKE_ALLEN_UPCOMING" ]; then printf -- '- Upcoming, taken out of the file: %s\n' "$FAKE_ALLEN_UPCOMING" >> sources/allennolan/REPORT.md; fi
+echo "wrote allennolan"
 `
 
 // fakeMw answers "mw secrets get youtube_api_key" with the key, or (FAKE_MW=down)
@@ -78,7 +60,7 @@ echo "sermons $*" >> "$FAKE_LOG"
 [ -n "$DATABASE_URL" ] && echo "database-url-in-environment" >> "$FAKE_LOG"
 [ -n "$YOUTUBE_API_KEY" ] && echo "key-reached-load" >> "$FAKE_LOG"
 [ "$(git -C "$REFRESH_ROOT" rev-parse HEAD)" = "$(git -C "$REFRESH_ROOT" rev-parse origin/main)" ] && echo "load-after-push" >> "$FAKE_LOG"
-[ -e "$SERMON_INDEX_HOME/.local/state/sermon-index/brookfield-refreshed" ] && echo "stamp-before-load" >> "$FAKE_LOG"
+[ -e "$SERMON_INDEX_HOME/.local/state/sermon-index/allennolan-refreshed" ] && echo "stamp-before-load" >> "$FAKE_LOG"
 if [ "$FAKE_LOAD" = fail ]; then echo "sermons: load: the database refused" >&2; exit 1; fi
 echo "loaded"
 `
@@ -134,12 +116,9 @@ func newRefreshRig(t *testing.T) *refreshRig {
 	git(t, r.clone, "init", "-b", "main")
 	git(t, r.clone, "remote", "add", "origin", r.origin)
 	for rel, body := range map[string]string{
-		"sources/brookfield-first/rows.jsonl":  "old row\n",
-		"sources/brookfield-first/source.toml": "id = 'x'\n",
-		"sources/allennolan/rows.jsonl":        "old allen row\n",
-		"sources/allennolan/source.toml":       "id = 'allennolan'\n",
-		"data/morning-rephil.jsonl":            "{\"number\":1}\n",
-		"README.md":                            "readme\n",
+		"sources/allennolan/rows.jsonl":  "old allen row\n",
+		"sources/allennolan/source.toml": "id = 'allennolan'\n",
+		"README.md":                      "readme\n",
 	} {
 		p := filepath.Join(r.clone, rel)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -182,7 +161,7 @@ func (r *refreshRig) run(script string, extra ...string) (string, int) {
 }
 
 func (r *refreshRig) stamp() string {
-	return filepath.Join(r.home, ".local/state/sermon-index/brookfield-refreshed")
+	return filepath.Join(r.home, ".local/state/sermon-index/allennolan-refreshed")
 }
 
 func (r *refreshRig) writeStamp(at time.Time) {
@@ -207,14 +186,14 @@ func (r *refreshRig) file(rel string) string {
 
 func TestRefreshCommitsAndPushesWhenTheOutputChanged(t *testing.T) {
 	r := newRefreshRig(t)
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH=ok", "FAKE_ROWS=new row")
+	out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_ROWS=new allen row")
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
 	if got := r.commits(); got != "2" {
 		t.Errorf("commits = %s, want 2 (a commit for the changed output)", got)
 	}
-	if got := r.file("sources/brookfield-first/rows.jsonl"); got != "new row\n" {
+	if got := r.file("sources/allennolan/rows.jsonl"); got != "new allen row\n" {
 		t.Errorf("rows.jsonl = %q", got)
 	}
 	if st := git(t, r.clone, "status", "--porcelain"); st != "" {
@@ -227,9 +206,9 @@ func TestRefreshCommitsAndPushesWhenTheOutputChanged(t *testing.T) {
 	if strings.Contains(strings.ToLower(msg), "co-authored") || strings.Contains(strings.ToLower(msg), "generated") {
 		t.Errorf("the commit message carries an attribution line:\n%s", msg)
 	}
-	// Only the data files were committed.
-	if files := git(t, r.clone, "show", "--name-only", "--format=", "HEAD"); strings.Contains(files, "README.md") {
-		t.Errorf("the commit holds more than the data files:\n%s", files)
+	// Only allennolan's files were committed.
+	if files := git(t, r.clone, "show", "--name-only", "--format=", "HEAD"); files != "sources/allennolan/rows.jsonl" {
+		t.Errorf("the commit holds %q, want only sources/allennolan/rows.jsonl", files)
 	}
 	b, err := os.ReadFile(r.stamp())
 	if err != nil {
@@ -241,7 +220,7 @@ func TestRefreshCommitsAndPushesWhenTheOutputChanged(t *testing.T) {
 	}
 	// The key reached the one go run, and is printed nowhere.
 	logb, _ := os.ReadFile(r.log)
-	if !strings.Contains(string(logb), "key-in-environment ./tools/brookfield-youtube") {
+	if !strings.Contains(string(logb), "key-in-environment ./tools/allennolan-youtube") {
 		t.Errorf("the key did not reach go run's environment:\n%s", logb)
 	}
 	if strings.Contains(out, fakeKey) || strings.Contains(string(logb), fakeKey) {
@@ -250,11 +229,15 @@ func TestRefreshCommitsAndPushesWhenTheOutputChanged(t *testing.T) {
 	if st := git(t, r.clone, "log", "--all", "-p"); strings.Contains(st, fakeKey) {
 		t.Error("the key is in the repository")
 	}
+	// The one tool run is allennolan's: nothing of the old collection.
+	if n := strings.Count(string(logb), "go run"); n != 1 {
+		t.Errorf("go run was called %d times, want 1:\n%s", n, logb)
+	}
 }
 
 func TestRefreshWithTheSameBytesMakesNoCommit(t *testing.T) {
 	r := newRefreshRig(t)
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH=ok", "FAKE_ROWS=old row")
+	out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_ROWS=old allen row")
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
@@ -277,15 +260,14 @@ func TestRefreshWhenTheFetchFailsLeavesTheFilesAndFails(t *testing.T) {
 			r := newRefreshRig(t)
 			old := time.Now().Add(-10 * 24 * time.Hour)
 			r.writeStamp(old)
-			before := r.file("sources/brookfield-first/rows.jsonl")
-			out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH="+mode, "FAKE_ROWS=new row")
+			out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN="+mode)
 			if code == 0 {
-				t.Fatalf("exit 0 though the fetch failed:\n%s", out)
+				t.Fatalf("exit 0 though allennolan-youtube failed:\n%s", out)
 			}
-			if !strings.Contains(out, "brookfield-youtube") {
+			if !strings.Contains(out, "allennolan-youtube") {
 				t.Errorf("the failure does not say what failed:\n%s", out)
 			}
-			if got := r.file("sources/brookfield-first/rows.jsonl"); got != before {
+			if got := r.file("sources/allennolan/rows.jsonl"); got != "old allen row\n" {
 				t.Errorf("rows.jsonl changed to %q", got)
 			}
 			if st := git(t, r.clone, "status", "--porcelain"); st != "" {
@@ -304,7 +286,7 @@ func TestRefreshWhenTheFetchFailsLeavesTheFilesAndFails(t *testing.T) {
 
 func TestRefreshWhenTheKeyCannotBeReadDoesNotFetch(t *testing.T) {
 	r := newRefreshRig(t)
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_MW=down", "FAKE_ROWS=new row")
+	out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_MW=down", "FAKE_ALLEN_ROWS=new allen row")
 	if code == 0 {
 		t.Fatalf("exit 0 though the key could not be read:\n%s", out)
 	}
@@ -319,14 +301,14 @@ func TestRefreshWhenTheKeyCannotBeReadDoesNotFetch(t *testing.T) {
 
 func TestRefreshRefusesAnEditedDataFile(t *testing.T) {
 	r := newRefreshRig(t)
-	if err := os.WriteFile(filepath.Join(r.clone, "sources/brookfield-first/rows.jsonl"), []byte("someone's edit\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(r.clone, "sources/allennolan/rows.jsonl"), []byte("someone's edit\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=new row")
+	out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_ROWS=new allen row")
 	if code == 0 {
 		t.Fatalf("exit 0 over an edited data file:\n%s", out)
 	}
-	if got := r.file("sources/brookfield-first/rows.jsonl"); got != "someone's edit\n" {
+	if got := r.file("sources/allennolan/rows.jsonl"); got != "someone's edit\n" {
 		t.Errorf("the edit was overwritten: %q", got)
 	}
 }
@@ -342,7 +324,7 @@ func TestRefreshPushesAnEarlierCommitThatNeverLeft(t *testing.T) {
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho refused >&2\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=new row")
+	out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_ROWS=new allen row")
 	if code == 0 {
 		t.Fatalf("exit 0 though the push was refused:\n%s", out)
 	}
@@ -350,7 +332,7 @@ func TestRefreshPushesAnEarlierCommitThatNeverLeft(t *testing.T) {
 		t.Error("the stamp was written though the push failed")
 	}
 	_ = os.Remove(hook)
-	out, code = r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=new row")
+	out, code = r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_ROWS=new allen row")
 	if code != 0 {
 		t.Fatalf("second run exit %d:\n%s", code, out)
 	}
@@ -368,10 +350,10 @@ func (r *refreshRig) calls() string {
 }
 
 func TestRefreshLoadsTheSourcesAfterThePushAndBeforeTheStamp(t *testing.T) {
-	for name, rows := range map[string]string{"changed": "new row", "unchanged": "old row"} {
+	for name, rows := range map[string]string{"changed": "new allen row", "unchanged": "old allen row"} {
 		t.Run(name, func(t *testing.T) {
 			r := newRefreshRig(t)
-			out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS="+rows)
+			out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_ROWS="+rows)
 			if code != 0 {
 				t.Fatalf("exit %d:\n%s", code, out)
 			}
@@ -405,7 +387,7 @@ func TestRefreshWhenTheLoadFailsFailsAndLeavesTheStamp(t *testing.T) {
 	r := newRefreshRig(t)
 	old := time.Now().Add(-10 * 24 * time.Hour)
 	r.writeStamp(old)
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=new row", "FAKE_LOAD=fail")
+	out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_ROWS=new allen row", "FAKE_LOAD=fail")
 	if code == 0 {
 		t.Fatalf("exit 0 though the load failed:\n%s", out)
 	}
@@ -421,7 +403,7 @@ func TestRefreshWhenTheLoadFailsFailsAndLeavesTheStamp(t *testing.T) {
 		t.Errorf("the commit was not pushed: HEAD %s, origin %s", head, remote)
 	}
 	// The next run, with the database back, loads and writes the stamp.
-	if out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=new row"); code != 0 {
+	if out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_ROWS=new allen row"); code != 0 {
 		t.Fatalf("second run exit %d:\n%s", code, out)
 	}
 	b, _ = os.ReadFile(r.stamp())
@@ -435,7 +417,7 @@ func TestRefreshWithoutTheServiceEnvFileDoesNotLoadOrStamp(t *testing.T) {
 	if err := os.Remove(filepath.Join(r.home, ".config/sermon-index/env")); err != nil {
 		t.Fatal(err)
 	}
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=new row")
+	out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_ROWS=new allen row")
 	if code == 0 {
 		t.Fatalf("exit 0 with no env file:\n%s", out)
 	}
@@ -451,31 +433,31 @@ func TestStaleCheck(t *testing.T) {
 	r := newRefreshRig(t)
 	day := 24 * time.Hour
 	// Missing: non-zero, and it says where the stamp should be.
-	out, code := r.run("scripts/check-brookfield-stale.sh")
-	if code == 0 || !strings.Contains(out, "brookfield-refreshed") {
+	out, code := r.run("scripts/check-allennolan-stale.sh")
+	if code == 0 || !strings.Contains(out, "allennolan-refreshed") {
 		t.Errorf("missing stamp: exit %d, output %q", code, out)
 	}
 	// 26 days: still inside the 27.
 	r.writeStamp(time.Now().Add(-26 * day))
-	if out, code := r.run("scripts/check-brookfield-stale.sh"); code != 0 {
+	if out, code := r.run("scripts/check-allennolan-stale.sh"); code != 0 {
 		t.Errorf("26 days old: exit %d:\n%s", code, out)
 	}
-	// 28 days: stale, and the message says so in days.
+	// 28 days: stale, and the message says so in days and names allennolan.
 	r.writeStamp(time.Now().Add(-28 * day))
-	out, code = r.run("scripts/check-brookfield-stale.sh")
-	if code == 0 || !strings.Contains(out, "28 days") {
+	out, code = r.run("scripts/check-allennolan-stale.sh")
+	if code == 0 || !strings.Contains(out, "28 days") || !strings.Contains(out, "allennolan") {
 		t.Errorf("28 days old: exit %d, output %q", code, out)
 	}
 	// Just refreshed.
 	r.writeStamp(time.Now())
-	if out, code := r.run("scripts/check-brookfield-stale.sh"); code != 0 {
+	if out, code := r.run("scripts/check-allennolan-stale.sh"); code != 0 {
 		t.Errorf("fresh: exit %d:\n%s", code, out)
 	}
 	// A stamp that is not a number is as good as none.
 	if err := os.WriteFile(r.stamp(), []byte("yesterday\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, code := r.run("scripts/check-brookfield-stale.sh"); code == 0 {
+	if out, code := r.run("scripts/check-allennolan-stale.sh"); code == 0 {
 		t.Errorf("garbage stamp: exit 0:\n%s", out)
 	}
 }
@@ -490,19 +472,19 @@ func TestRefreshUnits(t *testing.T) {
 		return string(b)
 	}
 	want := map[string][]string{
-		"sermon-index-brookfield-refresh.service": {
+		"sermon-index-allennolan-refresh.service": {
 			"Description=", "OnFailure=mw-unit-failed@%n.service", "Type=oneshot",
-			"ExecStart=/bin/sh %h/sermon-index/scripts/refresh-brookfield.sh", "TimeoutStartSec=",
+			"ExecStart=/bin/sh %h/sermon-index/scripts/refresh-allennolan.sh", "TimeoutStartSec=",
 			"EnvironmentFile=-%h/.config/mw/dispatch.env", "Environment=SERMONS=%h/.local/bin/sermons",
 		},
-		"sermon-index-brookfield-stale.service": {
+		"sermon-index-allennolan-stale.service": {
 			"Description=", "OnFailure=mw-unit-failed@%n.service", "Type=oneshot",
-			"ExecStart=/bin/sh %h/sermon-index/scripts/check-brookfield-stale.sh", "TimeoutStartSec=",
+			"ExecStart=/bin/sh %h/sermon-index/scripts/check-allennolan-stale.sh", "TimeoutStartSec=",
 		},
-		"sermon-index-brookfield-refresh.timer": {
-			"Description=", "OnCalendar=*-*-* 18:00:00 UTC", "Persistent=true", "WantedBy=timers.target",
+		"sermon-index-allennolan-refresh.timer": {
+			"Description=", "OnCalendar=Mon *-*-* 18:00:00 UTC", "Persistent=true", "WantedBy=timers.target", "PROVISIONAL",
 		},
-		"sermon-index-brookfield-stale.timer": {
+		"sermon-index-allennolan-stale.timer": {
 			"Description=", "OnCalendar=*-*-* 13:00:00 UTC", "Persistent=true", "WantedBy=timers.target",
 		},
 	}
@@ -519,9 +501,15 @@ func TestRefreshUnits(t *testing.T) {
 	}
 	// A timer's unit is named by the timer's own name: the .timer needs no
 	// Unit= line, and must not name another.
-	for _, name := range []string{"sermon-index-brookfield-refresh.timer", "sermon-index-brookfield-stale.timer"} {
+	for _, name := range []string{"sermon-index-allennolan-refresh.timer", "sermon-index-allennolan-stale.timer"} {
 		if strings.Contains(read(name), "Unit=") {
 			t.Errorf("%s names a Unit=", name)
+		}
+	}
+	// The units of the old collection are gone from the repository.
+	for _, u := range oldUnits {
+		if _, err := os.Stat(filepath.Join(root, "deploy/laptop", u)); !os.IsNotExist(err) {
+			t.Errorf("deploy/laptop/%s is still there", u)
 		}
 	}
 }
@@ -529,8 +517,8 @@ func TestRefreshUnits(t *testing.T) {
 func TestInstallEnablesTheRefreshTimersAndUninstallRemovesThem(t *testing.T) {
 	r := newRig(t)
 	r.install()
-	units := []string{"sermon-index-brookfield-refresh.service", "sermon-index-brookfield-refresh.timer",
-		"sermon-index-brookfield-stale.service", "sermon-index-brookfield-stale.timer"}
+	units := []string{"sermon-index-allennolan-refresh.service", "sermon-index-allennolan-refresh.timer",
+		"sermon-index-allennolan-stale.service", "sermon-index-allennolan-stale.timer"}
 	for _, u := range units {
 		want, err := os.ReadFile(filepath.Join(r.root, "deploy/laptop", u))
 		if err != nil {
@@ -540,13 +528,13 @@ func TestInstallEnablesTheRefreshTimersAndUninstallRemovesThem(t *testing.T) {
 			t.Errorf("installed %s differs from deploy/laptop/%s", u, u)
 		}
 	}
-	for _, timer := range []string{"sermon-index-brookfield-refresh.timer", "sermon-index-brookfield-stale.timer"} {
+	for _, timer := range allennolanTimers {
 		if !strings.Contains(r.calls(), "systemctl --user enable --now "+timer) {
 			t.Errorf("%s was not enabled and started:\n%s", timer, r.calls())
 		}
 	}
 	// The services are run by their timers, never enabled themselves.
-	for _, svc := range []string{"sermon-index-brookfield-refresh.service", "sermon-index-brookfield-stale.service"} {
+	for _, svc := range []string{"sermon-index-allennolan-refresh.service", "sermon-index-allennolan-stale.service"} {
 		if strings.Contains(r.calls(), "enable --now "+svc) {
 			t.Errorf("%s was enabled", svc)
 		}
@@ -557,11 +545,11 @@ func TestInstallEnablesTheRefreshTimersAndUninstallRemovesThem(t *testing.T) {
 	if !strings.Contains(second, "nothing changed") {
 		t.Errorf("the second install did not say nothing changed:\n%s", second)
 	}
-	if strings.Contains(r.calls(), "enable --now sermon-index-brookfield") {
+	if strings.Contains(r.calls(), "enable --now sermon-index-allennolan") {
 		t.Errorf("the second run enabled a timer again:\n%s", r.calls())
 	}
 	// The install never fetches or refreshes anything.
-	if strings.Contains(r.calls(), "brookfield-youtube") || strings.Contains(r.calls(), "secrets") {
+	if strings.Contains(r.calls(), "allennolan-youtube") || strings.Contains(r.calls(), "secrets") {
 		t.Errorf("the install ran the refresh:\n%s", r.calls())
 	}
 
@@ -574,221 +562,69 @@ func TestInstallEnablesTheRefreshTimersAndUninstallRemovesThem(t *testing.T) {
 			t.Errorf("%s is still there", u)
 		}
 	}
-	for _, timer := range []string{"sermon-index-brookfield-refresh.timer", "sermon-index-brookfield-stale.timer"} {
+	for _, timer := range allennolanTimers {
 		if !strings.Contains(r.calls(), "systemctl --user disable --now "+timer) {
 			t.Errorf("uninstall did not disable %s:\n%s", timer, r.calls())
 		}
 	}
 }
 
-func TestRefreshRunsAllennolanWithTheKeyAndCommitsOnlyWhatChanged(t *testing.T) {
-	r := newRefreshRig(t)
-	// Brookfield unchanged, allennolan changed: one commit, holding allennolan only.
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=old row", "FAKE_ALLEN_ROWS=new allen row")
-	if code != 0 {
-		t.Fatalf("exit %d:\n%s", code, out)
-	}
-	if !strings.Contains(r.calls(), "go run ./tools/allennolan-youtube") {
-		t.Errorf("allennolan-youtube was not run:\n%s", r.calls())
-	}
-	if !strings.Contains(r.calls(), "key-in-environment ./tools/allennolan-youtube") {
-		t.Errorf("the key did not reach allennolan-youtube:\n%s", r.calls())
-	}
-	if strings.Contains(out, fakeKey) || strings.Contains(r.calls(), fakeKey) {
-		t.Error("the key was printed or logged")
-	}
-	if got := r.file("sources/allennolan/rows.jsonl"); got != "new allen row\n" {
-		t.Errorf("allennolan rows.jsonl = %q", got)
-	}
-	if got := r.commits(); got != "2" {
-		t.Errorf("commits = %s, want 2", got)
-	}
-	files := git(t, r.clone, "show", "--name-only", "--format=", "HEAD")
-	if files != "sources/allennolan/rows.jsonl" {
-		t.Errorf("the commit holds %q, want only sources/allennolan/rows.jsonl", files)
-	}
-	if head, remote := git(t, r.clone, "rev-parse", "HEAD"), git(t, r.origin, "rev-parse", "main"); head != remote {
-		t.Errorf("the commit was not pushed")
-	}
-	if _, err := os.Stat(r.stamp()); err != nil {
-		t.Errorf("no stamp after a good run: %v", err)
-	}
-}
-
-func TestRefreshWithAllennolanUnchangedMakesNoCommit(t *testing.T) {
-	r := newRefreshRig(t)
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=old row", "FAKE_ALLEN_ROWS=old allen row")
-	if code != 0 {
-		t.Fatalf("exit %d:\n%s", code, out)
-	}
-	if got := r.commits(); got != "1" {
-		t.Errorf("commits = %s, want 1", got)
-	}
-	if !strings.Contains(r.calls(), "go run ./tools/allennolan-youtube") {
-		t.Errorf("allennolan-youtube was not run:\n%s", r.calls())
-	}
-}
-
-func TestRefreshWhenAllennolanFailsRestoresBothAndLeavesTheStamp(t *testing.T) {
-	for _, mode := range []string{"fail", "partial"} {
-		t.Run(mode, func(t *testing.T) {
-			r := newRefreshRig(t)
-			old := time.Now().Add(-10 * 24 * time.Hour)
-			r.writeStamp(old)
-			out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=old row", "FAKE_ALLEN="+mode)
-			if code == 0 {
-				t.Fatalf("exit 0 though allennolan-youtube failed:\n%s", out)
-			}
-			if !strings.Contains(out, "allennolan-youtube") {
-				t.Errorf("the failure does not say what failed:\n%s", out)
-			}
-			if got := r.file("sources/allennolan/rows.jsonl"); got != "old allen row\n" {
-				t.Errorf("allennolan rows.jsonl changed to %q", got)
-			}
-			if st := git(t, r.clone, "status", "--porcelain"); st != "" {
-				t.Errorf("the tree is not clean after the failure:\n%s", st)
-			}
-			if got := r.commits(); got != "1" {
-				t.Errorf("commits = %s, want 1", got)
-			}
-			b, _ := os.ReadFile(r.stamp())
-			if strings.TrimSpace(string(b)) != strconv.FormatInt(old.Unix(), 10) {
-				t.Errorf("a failed run moved the stamp to %q", b)
-			}
-		})
-	}
-}
-
-func TestRefreshWhenAllennolanFailsStillKeepsBrookfieldsNewList(t *testing.T) {
-	r := newRefreshRig(t)
-	old := time.Now().Add(-10 * 24 * time.Hour)
-	r.writeStamp(old)
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=new row", "FAKE_ALLEN=fail")
-	if code == 0 {
-		t.Fatalf("exit 0 though allennolan-youtube failed:\n%s", out)
-	}
-	if got := r.file("sources/brookfield-first/rows.jsonl"); got != "new row\n" {
-		t.Errorf("brookfield's new list was dropped: %q", got)
-	}
-	if got := r.commits(); got != "2" {
-		t.Errorf("commits = %s, want 2", got)
-	}
-	if files := git(t, r.clone, "show", "--name-only", "--format=", "HEAD"); strings.Contains(files, "allennolan") {
-		t.Errorf("the commit holds allennolan files:\n%s", files)
-	}
-	b, _ := os.ReadFile(r.stamp())
-	if strings.TrimSpace(string(b)) != strconv.FormatInt(old.Unix(), 10) {
-		t.Errorf("a failed run moved the stamp to %q", b)
-	}
-}
-
-func TestRefreshRefusesAnEditedAllennolanFile(t *testing.T) {
-	r := newRefreshRig(t)
-	if err := os.WriteFile(filepath.Join(r.clone, "sources/allennolan/rows.jsonl"), []byte("someone's edit\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_ROWS=new row")
-	if code == 0 {
-		t.Fatalf("exit 0 over an edited allennolan file:\n%s", out)
-	}
-	if got := r.file("sources/allennolan/rows.jsonl"); got != "someone's edit\n" {
-		t.Errorf("the edit was overwritten: %q", got)
-	}
-}
-
-func TestStaleMessageAndRefreshUnitNameAllennolan(t *testing.T) {
-	r := newRefreshRig(t)
-	r.writeStamp(time.Now().Add(-28 * 24 * time.Hour))
-	if out, code := r.run("scripts/check-brookfield-stale.sh"); code == 0 || !strings.Contains(out, "allennolan") {
-		t.Errorf("the stale message does not name allennolan: exit %d, %q", code, out)
-	}
-	b, err := os.ReadFile(filepath.Join(repoRoot(t), "deploy/laptop/sermon-index-brookfield-refresh.service"))
+func TestRefreshUnitNamesAllennolan(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "deploy/laptop/sermon-index-allennolan-refresh.service"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(b), "allennolan") {
-		t.Error("the refresh service does not say it also refreshes allennolan")
+		t.Error("the refresh service does not say it refreshes allennolan")
 	}
 }
 
-// bigBaseline replaces the rig's one-line files with 100 rows of Brookfield
-// First, 100 Morning RePhil episodes and 100 rows of allennolan, and a report
-// that says 90 entries of the church's list were merged, and commits and
-// pushes them: the sizes a drop is measured against.
+// bigBaseline replaces the rig's one-line list with 100 rows of allennolan and
+// commits and pushes them: the size a drop is measured against.
 func (r *refreshRig) bigBaseline() {
 	r.t.Helper()
-	gen := func(n int, prefix string, json bool) string {
-		var b strings.Builder
-		for i := 1; i <= n; i++ {
-			if json {
-				b.WriteString("{\"number\":" + strconv.Itoa(i) + "}\n")
-			} else {
-				b.WriteString(prefix + strconv.Itoa(i) + "\n")
-			}
-		}
-		return b.String()
+	var b strings.Builder
+	for i := 1; i <= 100; i++ {
+		b.WriteString("allen row " + strconv.Itoa(i) + "\n")
 	}
-	for rel, body := range map[string]string{
-		"sources/brookfield-first/rows.jsonl": gen(100, "row ", false),
-		"sources/allennolan/rows.jsonl":       gen(100, "allen row ", false),
-		"data/morning-rephil.jsonl":           gen(100, "", true),
-		"sources/brookfield-first/REPORT.md":  "- Entries in the list: 100\n- Merged into a row: 90\n",
-	} {
-		if err := os.WriteFile(filepath.Join(r.clone, rel), []byte(body), 0o644); err != nil {
-			r.t.Fatal(err)
-		}
+	if err := os.WriteFile(filepath.Join(r.clone, "sources/allennolan/rows.jsonl"), []byte(b.String()), 0o644); err != nil {
+		r.t.Fatal(err)
 	}
 	git(r.t, r.clone, "add", ".")
 	git(r.t, r.clone, "commit", "-m", "big baseline")
 	git(r.t, r.clone, "push", "origin", "main")
 }
 
-// A run whose output has lost more than 2% of a list, or of the church's list
-// matches, is not committed: it exits non-zero with both counts, and the files
-// are as they were. The 16:00Z run of 2026-12-21 wrote 311 sermons for 359
-// (and 296 matches for 344) because the API gave 49 entries of the playlist as
-// "Deleted video".
+// A run whose output has lost more than 2% of the list is not committed: it
+// exits non-zero with both counts, and the file is as it was. On 2026-12-21 the
+// API gave 49 entries of a playlist as "Deleted video" and a short list was
+// written.
 func TestRefreshRefusesAShrunkList(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		env     []string
-		file    string // the file whose old count is named
-		counts  string // "100 ... 50" as the message must give them
-		leaveOK []string
-	}{
-		{"brookfield rows", []string{"FAKE_ROWS_N=52", "FAKE_MERGED=90"}, "sources/brookfield-first/rows.jsonl", "100 -> 52", nil},
-		{"church list matches", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=50"}, "sources/brookfield-first/rows.jsonl", "90 -> 50", nil},
-		{"morning rephil", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=60"}, "data/morning-rephil.jsonl", "100 -> 60", nil},
-		{"allennolan", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=100", "FAKE_ALLEN_N=40"}, "sources/allennolan/rows.jsonl", "100 -> 40", nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := newRefreshRig(t)
-			r.bigBaseline()
-			old := time.Now().Add(-10 * 24 * time.Hour)
-			r.writeStamp(old)
-			before := r.file(tc.file)
-			head := git(t, r.clone, "rev-parse", "HEAD")
-			out, code := r.run("scripts/refresh-brookfield.sh", append([]string{"FAKE_FETCH=ok", "FAKE_ALLEN_N=100", "FAKE_REPHIL_N=100"}, tc.env...)...)
-			if code == 0 {
-				t.Fatalf("exit 0 though the list shrank:\n%s", out)
-			}
-			if !strings.Contains(out, tc.counts) {
-				t.Errorf("the message does not give both counts %q:\n%s", tc.counts, out)
-			}
-			if got := git(t, r.clone, "rev-parse", "HEAD"); got != head {
-				t.Errorf("a shrunk list was committed (%s -> %s)", head, got)
-			}
-			if got := r.file(tc.file); got != before {
-				t.Errorf("%s was not put back", tc.file)
-			}
-			if st := git(t, r.clone, "status", "--porcelain"); st != "" {
-				t.Errorf("the tree is not clean after the refusal:\n%s", st)
-			}
-			b, _ := os.ReadFile(r.stamp())
-			if strings.TrimSpace(string(b)) != strconv.FormatInt(old.Unix(), 10) {
-				t.Errorf("a refused run moved the stamp to %q", b)
-			}
-		})
+	r := newRefreshRig(t)
+	r.bigBaseline()
+	old := time.Now().Add(-10 * 24 * time.Hour)
+	r.writeStamp(old)
+	before := r.file("sources/allennolan/rows.jsonl")
+	head := git(t, r.clone, "rev-parse", "HEAD")
+	out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_N=40")
+	if code == 0 {
+		t.Fatalf("exit 0 though the list shrank:\n%s", out)
+	}
+	if !strings.Contains(out, "100 -> 40") {
+		t.Errorf("the message does not give both counts:\n%s", out)
+	}
+	if got := git(t, r.clone, "rev-parse", "HEAD"); got != head {
+		t.Errorf("a shrunk list was committed (%s -> %s)", head, got)
+	}
+	if got := r.file("sources/allennolan/rows.jsonl"); got != before {
+		t.Error("rows.jsonl was not put back")
+	}
+	if st := git(t, r.clone, "status", "--porcelain"); st != "" {
+		t.Errorf("the tree is not clean after the refusal:\n%s", st)
+	}
+	b, _ := os.ReadFile(r.stamp())
+	if strings.TrimSpace(string(b)) != strconv.FormatInt(old.Unix(), 10) {
+		t.Errorf("a refused run moved the stamp to %q", b)
 	}
 }
 
@@ -799,25 +635,24 @@ func TestRefreshRefusesAShrunkList(t *testing.T) {
 func TestRefreshRefusalIsTheLastLineOfTheRun(t *testing.T) {
 	r := newRefreshRig(t)
 	r.bigBaseline()
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH=ok", "FAKE_ALLEN_N=100", "FAKE_REPHIL_N=100", "FAKE_ROWS_N=52", "FAKE_MERGED=90")
+	out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_N=52")
 	if code == 0 {
 		t.Fatalf("exit 0 though the list shrank:\n%s", out)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	last := lines[len(lines)-1]
-	for _, want := range []string{"100 -> 52", "sources/brookfield-first/rows.jsonl", "not committed"} {
+	for _, want := range []string{"100 -> 52", "sources/allennolan/rows.jsonl", "not committed"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("the last line does not hold %q:\n%s", want, last)
 		}
 	}
 }
 
-// A normal run, which loses a row or two (a video made private) and gains
-// others, still commits.
+// A normal run, which loses a row or two (a video made private), still commits.
 func TestRefreshWithASmallDropStillCommits(t *testing.T) {
 	r := newRefreshRig(t)
 	r.bigBaseline()
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH=ok", "FAKE_ROWS_N=99", "FAKE_MERGED=89", "FAKE_REPHIL_N=102", "FAKE_ALLEN_N=100")
+	out, code := r.run("scripts/refresh-allennolan.sh", "FAKE_ALLEN_N=99")
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
@@ -829,24 +664,25 @@ func TestRefreshWithASmallDropStillCommits(t *testing.T) {
 	}
 }
 
-// The tools drop a video only when videos.list confirms it gone and say how
-// many in REPORT.md ("Confirmed deleted, ..."), so a real mass deletion is not
-// a shrunk list: the guard counts only what fell short of that.
-func TestRefreshCommitsAMassDeletionTheToolsConfirmed(t *testing.T) {
+// The tool drops a video only when videos.list confirms it gone and says how
+// many in REPORT.md ("Confirmed deleted, dropped: N"), so a real mass deletion
+// is not a shrunk list; a livestream scheduled and not begun is taken out and
+// counted apart ("Upcoming, taken out of the file: N"). The guard counts only
+// what fell short of those.
+func TestRefreshCommitsWhatTheToolAccountsFor(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		env  []string
 	}{
-		{"brookfield rows and church matches", []string{"FAKE_ROWS_N=70", "FAKE_MERGED=63", "FAKE_DELETED=30", "FAKE_REPHIL_N=100", "FAKE_ALLEN_N=100"}},
-		{"morning rephil", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=60", "FAKE_DELETED=0", "FAKE_DELETED_REPHIL=40", "FAKE_ALLEN_N=100"}},
-		{"allennolan", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=100", "FAKE_ALLEN_N=60", "FAKE_ALLEN_DELETED=40"}},
+		{"confirmed deleted", []string{"FAKE_ALLEN_N=60", "FAKE_ALLEN_DELETED=40"}},
+		{"upcoming", []string{"FAKE_ALLEN_N=96", "FAKE_ALLEN_UPCOMING=4"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRefreshRig(t)
 			r.bigBaseline()
-			out, code := r.run("scripts/refresh-brookfield.sh", append([]string{"FAKE_FETCH=ok"}, tc.env...)...)
+			out, code := r.run("scripts/refresh-allennolan.sh", tc.env...)
 			if code != 0 {
-				t.Fatalf("exit %d though every drop was confirmed:\n%s", code, out)
+				t.Fatalf("exit %d though every drop was accounted for:\n%s", code, out)
 			}
 			if got := r.commits(); got != "3" {
 				t.Errorf("commits = %s, want 3 (the baseline and the refresh)", got)
@@ -855,71 +691,61 @@ func TestRefreshCommitsAMassDeletionTheToolsConfirmed(t *testing.T) {
 	}
 }
 
-// Confirmed deletions do not excuse a list that lost more than they say: 48
-// of 100 rows are gone and 10 are confirmed, so 38 are not accounted for.
-func TestRefreshRefusesWhatTheConfirmedDeletionsDoNotAccountFor(t *testing.T) {
-	r := newRefreshRig(t)
-	r.bigBaseline()
-	head := git(t, r.clone, "rev-parse", "HEAD")
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH=ok", "FAKE_ALLEN_N=100", "FAKE_REPHIL_N=100", "FAKE_ROWS_N=52", "FAKE_MERGED=90", "FAKE_DELETED=10")
-	if code == 0 {
-		t.Fatalf("exit 0 though 38 rows were not accounted for:\n%s", out)
-	}
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	last := lines[len(lines)-1]
-	for _, want := range []string{"100 -> 52", "10 confirmed deleted", "not committed"} {
-		if !strings.Contains(last, want) {
-			t.Errorf("the last line does not hold %q:\n%s", want, last)
-		}
-	}
-	if got := git(t, r.clone, "rev-parse", "HEAD"); got != head {
-		t.Error("a shrunk list was committed")
-	}
-}
-
-// A livestream scheduled and not begun is taken out of the file by the tool,
-// which says how many lines it took out ("Upcoming, taken out of the file");
-// that is no deletion and no short answer, so the guard does not count it as
-// lost, and does not excuse more than it says.
-func TestRefreshCommitsWhatTheToolTookOutForAnUpcomingStream(t *testing.T) {
+// What the tool does not account for is still refused: 48 of 100 rows are gone
+// and 10 are confirmed (or 2 are upcoming), so the rest is a short answer.
+func TestRefreshRefusesWhatTheToolDoesNotAccountFor(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		env  []string
+		want string
 	}{
-		{"morning rephil", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=96", "FAKE_UPCOMING=0", "FAKE_UPCOMING_REPHIL=4", "FAKE_ALLEN_N=100"}},
-		{"brookfield rows and church matches", []string{"FAKE_ROWS_N=96", "FAKE_MERGED=86", "FAKE_UPCOMING=4", "FAKE_REPHIL_N=100", "FAKE_ALLEN_N=100"}},
-		{"allennolan", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=100", "FAKE_ALLEN_N=96", "FAKE_ALLEN_UPCOMING=4"}},
+		{"confirmed deleted", []string{"FAKE_ALLEN_N=52", "FAKE_ALLEN_DELETED=10"}, "10 confirmed deleted"},
+		{"upcoming", []string{"FAKE_ALLEN_N=52", "FAKE_ALLEN_UPCOMING=2"}, "2 upcoming taken out"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRefreshRig(t)
 			r.bigBaseline()
-			out, code := r.run("scripts/refresh-brookfield.sh", append([]string{"FAKE_FETCH=ok"}, tc.env...)...)
-			if code != 0 {
-				t.Fatalf("exit %d though the lines were an upcoming stream's:\n%s", code, out)
+			head := git(t, r.clone, "rev-parse", "HEAD")
+			out, code := r.run("scripts/refresh-allennolan.sh", tc.env...)
+			if code == 0 {
+				t.Fatalf("exit 0 though rows were not accounted for:\n%s", out)
 			}
-			if got := r.commits(); got != "3" {
-				t.Errorf("commits = %s, want 3 (the baseline and the refresh)", got)
+			lines := strings.Split(strings.TrimSpace(out), "\n")
+			last := lines[len(lines)-1]
+			for _, want := range []string{"100 -> 52", tc.want, "not committed"} {
+				if !strings.Contains(last, want) {
+					t.Errorf("the last line does not hold %q:\n%s", want, last)
+				}
+			}
+			if got := git(t, r.clone, "rev-parse", "HEAD"); got != head {
+				t.Error("a shrunk list was committed")
 			}
 		})
 	}
 }
 
-func TestRefreshRefusesWhatTheUpcomingStreamsDoNotAccountFor(t *testing.T) {
+// Two runs never write the list together: a run that finds the lock held waits
+// for it and, past REFRESH_LOCK_WAIT, fails and changes nothing.
+func TestRefreshWaitsForTheLockAndFailsWhenItStaysHeld(t *testing.T) {
 	r := newRefreshRig(t)
-	r.bigBaseline()
-	head := git(t, r.clone, "rev-parse", "HEAD")
-	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH=ok", "FAKE_ALLEN_N=100", "FAKE_REPHIL_N=100", "FAKE_ROWS_N=52", "FAKE_MERGED=90", "FAKE_UPCOMING=2")
-	if code == 0 {
-		t.Fatalf("exit 0 though 46 rows were not accounted for:\n%s", out)
+	lock := filepath.Join(r.home, ".local/state/sermon-index/allennolan.lock")
+	if err := os.MkdirAll(filepath.Dir(lock), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	last := lines[len(lines)-1]
-	for _, want := range []string{"100 -> 52", "2 upcoming taken out", "not committed"} {
-		if !strings.Contains(last, want) {
-			t.Errorf("the last line does not hold %q:\n%s", want, last)
-		}
+	holder := exec.Command("flock", lock, "sleep", "20")
+	if err := holder.Start(); err != nil {
+		t.Skipf("flock is not available: %v", err)
 	}
-	if got := git(t, r.clone, "rev-parse", "HEAD"); got != head {
-		t.Error("a shrunk list was committed")
+	defer func() { _ = holder.Process.Kill(); _ = holder.Wait() }()
+	time.Sleep(500 * time.Millisecond)
+	out, code := r.run("scripts/refresh-allennolan.sh", "REFRESH_LOCK_WAIT=1", "FAKE_ALLEN_ROWS=new allen row")
+	if code == 0 || !strings.Contains(out, "allennolan.lock") {
+		t.Fatalf("exit %d with the lock held:\n%s", code, out)
+	}
+	if got := r.file("sources/allennolan/rows.jsonl"); got != "old allen row\n" {
+		t.Errorf("a run without the lock changed the list: %q", got)
+	}
+	if _, err := os.Stat(r.stamp()); err == nil {
+		t.Error("a run without the lock wrote the stamp")
 	}
 }

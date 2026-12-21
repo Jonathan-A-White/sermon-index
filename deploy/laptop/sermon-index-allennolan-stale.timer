@@ -1,7 +1,7 @@
-# Runs sermon-index-brookfield-stale.service once a day at 13:00 UTC. For
+# Runs sermon-index-allennolan-stale.service once a day at 13:00 UTC. For
 # `systemctl --user`.
 [Unit]
-Description=Daily at 13:00 UTC, check that Brookfield First's YouTube list was refreshed in the last 27 days
+Description=Daily at 13:00 UTC, check that allennolan's YouTube list was refreshed in the last 27 days
 
 [Timer]
 OnCalendar=*-*-* 13:00:00 UTC

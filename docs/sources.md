@@ -84,7 +84,7 @@ One JSON object a line, one sermon each. A blank line is skipped. An unknown fie
 
 ## sermon-topics.jsonl (a sermon source, optional)
 
-A sermon source may link its sermons **directly** to topics of theme sources, beside `rows.jsonl`: chosen by a person (or a model reading the sermon's notes), not found through the sermon's preaching text. It is how a sermon with no preaching text (303 of Brookfield First's 354) reaches a topic at all. One JSON object a line, one link each:
+A sermon source may link its sermons **directly** to topics of theme sources, beside `rows.jsonl`: chosen by a person (or a model reading the sermon's notes), not found through the sermon's preaching text. It is how a sermon with no preaching text reaches a topic at all. One JSON object a line, one link each:
 
 ```json
 {"row": "12", "theme": "themes-demo", "topic": "grace"}
@@ -206,7 +206,7 @@ demo-themes: 2 topics, 1 parts, 3 links, 0 removed
 
 `passages` counts the preaching texts and cited references; `topic links` the lines of `sermon-topics.jsonl`, printed only for a source that has the file; `removed` counts what was in the database and is no longer in the files (a sermon source's rows; a theme source's topics and links). Loading the same files again changes nothing and prints the same counts.
 
-A sermon source's direct links are made exactly its `sermon-topics.jsonl` in the same transaction: a line taken out is deleted, and with no file the source has none. They have no key to the theme sources, so a sermon source loads before the theme sources it names (`--all` goes by directory name: `brookfield-first` before `themes-*`), a link to a topic not yet loaded matches nothing until it is, and a theme source's reload never deletes one.
+A sermon source's direct links are made exactly its `sermon-topics.jsonl` in the same transaction: a line taken out is deleted, and with no file the source has none. They have no key to the theme sources, so a sermon source loads before the theme sources it names (`--all` goes by directory name: the sermon sources' names sort before `themes-*`), a link to a topic not yet loaded matches nothing until it is, and a theme source's reload never deletes one.
 
 ## Theme sources
 

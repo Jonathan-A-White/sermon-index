@@ -1,16 +1,15 @@
-# One run of scripts/refresh-brookfield.sh, as the user, then it exits: no
-# daemon. Started by sermon-index-brookfield-refresh.timer. For `systemctl --user`.
+# One run of scripts/refresh-allennolan.sh, as the user, then it exits: no
+# daemon. Started by sermon-index-allennolan-refresh.timer. For `systemctl --user`.
 #
 # It reads the YouTube key from the vault (mw secrets get youtube_api_key) into
-# the environment of each go run, regenerates sources/brookfield-first,
-# data/morning-rephil.jsonl and sources/allennolan (Pastor Allen Nolan's book
-# playlists, tools/allennolan-youtube), commits and pushes them only if they
-# changed, then loads sources/ into the live database (sermons load --all) and
-# only then, when both tools succeeded, writes the stamp.
+# the environment of the one go run, regenerates sources/allennolan (Pastor
+# Allen Nolan's book playlists, tools/allennolan-youtube), commits and pushes
+# it only if it changed, then loads sources/ into the live database (sermons
+# load --all) and only then, when the tool succeeded, writes the stamp.
 # The key is in no file and no unit. A failed run is mailed to the Mayor by
 # OnFailure=.
 [Unit]
-Description=Sermon index: regenerate Brookfield First's and allennolan's YouTube lists and commit them if they changed
+Description=Sermon index: regenerate allennolan's YouTube list and commit it if it changed
 After=network-online.target
 Wants=network-online.target
 OnFailure=mw-unit-failed@%n.service
@@ -23,7 +22,7 @@ Type=oneshot
 EnvironmentFile=-%h/.config/mw/dispatch.env
 Environment=SERMONS=%h/.local/bin/sermons
 WorkingDirectory=%h/sermon-index
-ExecStart=/bin/sh %h/sermon-index/scripts/refresh-brookfield.sh
+ExecStart=/bin/sh %h/sermon-index/scripts/refresh-allennolan.sh
 
 # Type=oneshot has no start timeout by default, and a hung fetch would then
 # block every later run.

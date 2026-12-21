@@ -9,25 +9,26 @@
 #   1. builds `sermons` (go build, the git describe stamped in as the version)
 #      to ~/.local/bin/sermons;
 #   2. writes ~/.config/sermon-index/pg.env and env (mode 0600) if absent,
-#      with a password made once by `openssl rand -hex 24`, never printed, and
-#      adds SERMONS_REPHIL (this checkout's data/morning-rephil.jsonl) to an
-#      env file that lacks it;
-#   3. copies deploy/laptop/*.service to ~/.config/systemd/user and runs
-#      `systemctl --user daemon-reload` when one changed;
+#      with a password made once by `openssl rand -hex 24`, never printed;
+#   3. takes off a home that still has them the units of the church-sermon
+#      collection that ended on 2026-12-21 (stops and disables each, removes
+#      its file), then copies deploy/laptop/*.service and *.timer to
+#      ~/.config/systemd/user and runs `systemctl --user daemon-reload` when
+#      one changed or went;
 #   4. enables and starts the Postgres unit, waits for it (PG_WAIT seconds,
-#      default 60), runs `sermons migrate` and `sermons load --all sources/`;
+#      default 60), runs `sermons migrate` and `sermons load --all sources/`
+#      (which also takes out of the database a source that is no longer under
+#      sources/);
 #   5. enables and starts the service (the service refuses a database with a
 #      migration not applied, so it starts after migrate), then scripts/smoke.sh.
 #
-# It also installs the Brookfield First refresh (deploy/laptop/
-# sermon-index-brookfield-*): a service and a timer that regenerate the YouTube
-# list (and the Morning RePhil episodes, and allennolan's YouTube list) every day, and a daily check that it did. A second daily check
-# (sermon-index-brookfield-complete.*) looks for a missing Sunday, a bad RePhil number or a list that shrank.
-# The install enables the three Brookfield timers but fetches nothing; the units run the
-# scripts of the checkout at ~/sermon-index. The same goes for the hourly
-# Subsplash linking (sermon-index-subsplash-hourly.*, scripts/subsplash-hourly.sh).
-# The first stamp the check wants
-# comes from the first refresh: run scripts/refresh-brookfield.sh once.
+# It also installs the allennolan refresh (deploy/laptop/sermon-index-
+# allennolan-*): a service and a timer that regenerate allennolan's YouTube
+# list every week, and a daily check that it did. The install enables the two
+# timers but fetches nothing; the units run the scripts of the checkout at
+# ~/sermon-index. The first stamp the check wants comes from the first refresh:
+# run scripts/refresh-allennolan.sh once (or start
+# sermon-index-allennolan-refresh.service).
 #
 # SERMON_INDEX_HOME stands in for $HOME (the tests set it to a temporary
 # directory); the units themselves say %h, the user's real home.
@@ -42,8 +43,12 @@ DATA=$H/.local/state/sermon-index/pg
 PG_WAIT=${PG_WAIT:-60}
 PG_UNIT=sermon-index-pg.service
 SVC_UNIT=sermon-index.service
-BF_TIMERS="sermon-index-brookfield-refresh.timer sermon-index-brookfield-stale.timer sermon-index-brookfield-complete.timer sermon-index-subsplash-hourly.timer"
-BF_UNITS="sermon-index-brookfield-refresh.service sermon-index-brookfield-stale.service sermon-index-brookfield-complete.service sermon-index-subsplash-hourly.service $BF_TIMERS"
+AN_TIMERS="sermon-index-allennolan-refresh.timer sermon-index-allennolan-stale.timer"
+AN_UNITS="sermon-index-allennolan-refresh.service sermon-index-allennolan-stale.service $AN_TIMERS"
+# The units of the church-sermon collection (ended 2026-12-21, on the
+# Governor's word): the timers, then the services they ran. Taken off a home
+# that still has them.
+OLD_UNITS="sermon-index-brookfield-refresh.timer sermon-index-brookfield-stale.timer sermon-index-brookfield-complete.timer sermon-index-subsplash-hourly.timer sermon-index-brookfield-refresh.service sermon-index-brookfield-stale.service sermon-index-brookfield-complete.service sermon-index-subsplash-hourly.service"
 
 CHANGED=0
 changed() { CHANGED=1; echo "$*"; }
@@ -112,25 +117,28 @@ if [ ! -f "$CONF/env" ]; then
 	changed "wrote $CONF/env (0600)"
 fi
 PW=
-# SERMONS_REPHIL: the file /v1/rephil reads on every request, the checkout's own
-# data/morning-rephil.jsonl, so the refresh (scripts/refresh-brookfield.sh) is
-# what the next answer shows. Added to an env file that lacks it; a value
-# already there is the operator's and is left alone.
+# An env file that holds SERMONS_REPHIL (an earlier install added it) keeps it:
+# the file it names is gone and /v1/rephil answers [] for a missing file.
 ENV_CHANGED=0
-if ! grep -q '^SERMONS_REPHIL=' "$CONF/env"; then
-	printf 'SERMONS_REPHIL=%s\n' "$ROOT/data/morning-rephil.jsonl" >> "$CONF/env"
-	ENV_CHANGED=1
-	changed "added SERMONS_REPHIL=$ROOT/data/morning-rephil.jsonl to $CONF/env"
-fi
 ADDR=$(sed -n 's/^SERMONS_ADDR=//p' "$CONF/env" | head -n 1)
 [ -n "$ADDR" ] || die "$CONF/env has no SERMONS_ADDR"
 
 # 3. The units.
 mkdir -p "$UNITS" "$DATA"
 UNITS_CHANGED=0
+# The old units first, each one a home still has: stopped and disabled (a
+# service that was never enabled is no error), then removed.
+for u in $OLD_UNITS; do
+	if [ -f "$UNITS/$u" ]; then
+		systemctl --user disable --now "$u" >/dev/null 2>&1 || true
+		rm -f "$UNITS/$u"
+		UNITS_CHANGED=1
+		changed "removed $UNITS/$u (that collection ended on 2026-12-21)"
+	fi
+done
 PG_UNIT_CHANGED=0
 SVC_UNIT_CHANGED=0
-for u in "$PG_UNIT" "$SVC_UNIT" $BF_UNITS; do
+for u in "$PG_UNIT" "$SVC_UNIT" $AN_UNITS; do
 	if [ -f "$UNITS/$u" ] && cmp -s "$ROOT/deploy/laptop/$u" "$UNITS/$u"; then
 		continue
 	fi
@@ -184,9 +192,9 @@ else
 	changed "enabled and started $SVC_UNIT"
 fi
 
-# The Brookfield First timers: a timer is enabled and started once; the
-# services they run are never enabled themselves.
-for t in $BF_TIMERS; do
+# allennolan's timers: a timer is enabled and started once; the services they
+# run are never enabled themselves.
+for t in $AN_TIMERS; do
 	if systemctl --user is-enabled "$t" >/dev/null 2>&1 && systemctl --user is-active "$t" >/dev/null 2>&1; then
 		continue
 	fi
@@ -194,7 +202,7 @@ for t in $BF_TIMERS; do
 	changed "enabled and started $t"
 done
 if [ "$ROOT" != "$H/sermon-index" ]; then
-	echo "note: the Brookfield units run the scripts of $H/sermon-index, not of $ROOT; the refresh fails until that checkout exists"
+	echo "note: the allennolan units run the scripts of $H/sermon-index, not of $ROOT; the refresh fails until that checkout exists"
 fi
 
 SERMONS_URL="http://$ADDR" sh "$ROOT/scripts/smoke.sh" || die "the smoke test failed: journalctl --user -u sermon-index"
@@ -208,9 +216,9 @@ cat <<WAYBACK
 
 The way back:
   sh $ROOT/scripts/uninstall-laptop.sh
-stops and disables both units and the four Brookfield timers and removes them
+stops and disables both units and allennolan's two timers and removes them
 and $BIN. It leaves, and names again when it runs:
   $DATA   (the database)
   $CONF    (the password: pg.env and env)
-  $H/.local/state/sermon-index/brookfield-refreshed   (the refresh stamp)
+  $H/.local/state/sermon-index/allennolan-refreshed   (the refresh stamp)
 WAYBACK
