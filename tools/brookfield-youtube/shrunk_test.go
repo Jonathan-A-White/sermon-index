@@ -235,7 +235,8 @@ func TestRunAsksVideosListOnlyAboutTheDoubtful(t *testing.T) {
 
 // A page that answers entries as "Deleted video" is asked for once more, and
 // when the second answer has them the run is as if the first had never garbled
-// them: no refusal, no skip, no extra quota spent on videos.list.
+// them: no refusal, no skip, and no videos.list call about a doubted video
+// (part=status; the call for live details is made for every video).
 func TestUploadsAsksAgainForAPageWithDeletedVideoEntries(t *testing.T) {
 	g := newShrinkRig(t)
 	before := g.baseline(t)
@@ -255,7 +256,9 @@ func TestUploadsAsksAgainForAPageWithDeletedVideoEntries(t *testing.T) {
 	if !bytes.Equal(g.rows(t), before) {
 		t.Errorf("the rows changed though the second answer was whole:\n%s", stdout)
 	}
-	if len(a.videoReq) != 0 {
-		t.Errorf("videos.list was asked (%v) though the second answer had no doubt", a.videoReq)
+	for _, p := range a.videoReq {
+		if strings.Contains(p, "status") {
+			t.Errorf("videos.list was asked (%v) though the second answer had no doubt", a.videoReq)
+		}
 	}
 }

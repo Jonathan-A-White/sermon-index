@@ -152,7 +152,8 @@ func TestBuildDatesAnEpisodeByTitleThenGoingLiveThenPublishing(t *testing.T) {
 
 // A run keeps the number Subsplash gave an unnumbered video (the line holds a
 // share link; here 999, not the 478 its place would give), dates the episodes by the day they
-// went live, asks videos.list for the Morning RePhil episodes alone, and
+// went live, asks videos.list for the live details of every video (an
+// upcoming stream is left out, a sermon's as well as an episode), and
 // writes the report with the rows that have no preacher, as the hourly merge
 // does (de57e63 lost 123 lines of it).
 func TestRunKeepsNumbersAndReportsLikeTheHourlyMerge(t *testing.T) {
@@ -185,14 +186,14 @@ func TestRunKeepsNumbersAndReportsLikeTheHourlyMerge(t *testing.T) {
 		t.Errorf("the unnumbered video lost its number or kept a stale date:\n%s", b)
 	}
 	for _, r := range reqs {
-		// The Morning RePhil call (part=liveStreamingDetails) asks about the
-		// episodes alone; the call about a doubted video (part=status) is
-		// another (see doubts.go).
+		// The live-details call (part=liveStreamingDetails) asks about every
+		// video; the call about a doubted video (part=status) is another (see
+		// doubts.go).
 		if r.URL.Path != "/youtube/v3/videos" || r.URL.Query().Get("part") != "liveStreamingDetails" {
 			continue
 		}
 		ids := r.URL.Query().Get("id")
-		if strings.Contains(ids, "badRef000001") || !strings.Contains(ids, "repHil477A1") {
+		if !strings.Contains(ids, "badRef000001") || !strings.Contains(ids, "repHil477A1") {
 			t.Errorf("videos.list asked for %q", ids)
 		}
 	}

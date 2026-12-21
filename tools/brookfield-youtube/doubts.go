@@ -218,3 +218,17 @@ func (r *Result) widen(date *string) {
 		r.Last = *date
 	}
 }
+
+// DropUpcoming counts the upcoming streams the files held a line of (a sermon
+// row by its id, an episode by its url): the line is not written again, which
+// is not a deletion, so it is counted apart from the confirmed ones.
+func (r *Result) DropUpcoming(h Held) {
+	for _, u := range r.Upcoming {
+		if _, ok := h.Rephil[u.ID]; ok {
+			r.UpcomingRephil++
+		}
+		if _, ok := h.Sermons[u.ID]; ok {
+			r.UpcomingSermons++
+		}
+	}
+}

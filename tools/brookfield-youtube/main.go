@@ -209,20 +209,22 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 	if err := doubts.Refusal(held); err != nil {
 		return err
 	}
-	// A Morning RePhil episode is dated by when it went live, which is read
-	// for these videos only.
-	var rephilIDs []string
+	// A Morning RePhil episode is dated by when it went live, and a stream
+	// that is scheduled and has not begun is left out (Item.Upcoming): both
+	// are read from liveStreamingDetails, for every video.
+	var liveIDs []string
 	for _, it := range items {
-		if it.VideoID != "" && rephilRE.MatchString(it.Title) {
-			rephilIDs = append(rephilIDs, it.VideoID)
+		if it.VideoID != "" && !privateTitle.MatchString(strings.TrimSpace(it.Title)) {
+			liveIDs = append(liveIDs, it.VideoID)
 		}
 	}
-	starts, err := c.LiveStarts(ctx, rephilIDs)
+	lives, err := c.LiveDetails(ctx, liveIDs)
 	if err != nil {
 		return err
 	}
 	for i := range items {
-		items[i].Started = starts[items[i].VideoID]
+		l := lives[items[i].VideoID]
+		items[i].Started, items[i].Scheduled = l.Actual, l.Scheduled
 	}
 	// The dates the file gave each sermon before: a sermon keeps its date
 	// however its publishedAt moves.
@@ -232,6 +234,7 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 	}
 	res := BuildWithSubsplash(items, known, knownDays, rowDates)
 	doubts.Apply(res)
+	res.DropUpcoming(held)
 	res.Units = c.Units
 	res.Handle = handle
 	if listPath != "" {
@@ -389,6 +392,9 @@ func KeepRephil(rows, kept []RephilRow) []RephilRow {
 // Skip is an entry of the playlist that is not a video that can be listed.
 type Skip struct{ ID, Title, Why string }
 
+// Upcoming is a livestream scheduled and not yet begun.
+type Upcoming struct{ ID, Title, Scheduled string }
+
 // Bad is a passage a title or description names that the book table refuses.
 type Bad struct{ ID, Text string }
 
@@ -399,6 +405,12 @@ type Result struct {
 
 	Seen    int
 	Skipped []Skip
+	// Upcoming are the streams scheduled and not yet begun, left out of the
+	// episodes, the rows and the numbering; UpcomingSermons and
+	// UpcomingRephil are how many of them the files held a line of, taken out
+	// now (not a deletion: refresh-brookfield.sh's guard is told).
+	Upcoming                        []Upcoming
+	UpcomingSermons, UpcomingRephil int
 	// Of the videos the playlist's answer left in doubt (see Doubts):
 	// Unconfirmed are those videos.list still returns as public, whose old row
 	// is kept (Retained*) when the files hold one; Deleted* are the held rows
@@ -451,6 +463,11 @@ func Build(items []Item) *Result { return BuildWith(items, nil, nil) }
 // had left 486, 487, 485 in date order 12-17, 12-20, 12-21 and 482 to 484
 // missing.
 //
+// A video that is a stream scheduled and not begun (Item.Scheduled and no
+// Started: upcoming) is neither an episode nor a sermon row and takes no
+// number: it is listed in Result.Upcoming until it has started. An upload has
+// neither and is kept.
+//
 // An episode is dated by the day its title prints, else the day it went
 // live (Started), else the day it was published, and kept in that order.
 //
@@ -502,6 +519,11 @@ func BuildWithSubsplash(items []Item, known map[string]int, knownDays map[string
 			res.Skipped = append(res.Skipped, Skip{it.VideoID, it.Title, "private or deleted: the API gives no title"})
 		case seen[it.VideoID]:
 			res.Skipped = append(res.Skipped, Skip{it.VideoID, it.Title, "listed twice in the playlist"})
+		case it.Upcoming():
+			// Scheduled for a later day: no episode, no row and no number
+			// until it has started.
+			seen[it.VideoID] = true
+			res.Upcoming = append(res.Upcoming, Upcoming{it.VideoID, it.Title, it.Scheduled})
 		default:
 			seen[it.VideoID] = true
 			kept = append(kept, it)

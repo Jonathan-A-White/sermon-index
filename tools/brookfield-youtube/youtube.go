@@ -18,7 +18,7 @@ import (
 //	channels.list       1 unit  (part=contentDetails, forHandle=@BrookfieldFirst)
 //	playlistItems.list  1 unit a page of up to 50 (part=snippet,contentDetails)
 //	videos.list         1 unit a call of up to 50 ids (part=liveStreamingDetails,
-//	                    for the Morning RePhil episodes only; part=status, for the
+//	                    for every video, to leave out a stream not yet begun; part=status, for the
 //	                    videos the playlist doubts: see Doubts)
 //
 // The costs are those of Google's reference pages for the two methods, read
@@ -53,7 +53,12 @@ type Item struct {
 	Description string // read for a preacher and a passage; never written out
 	Published   string // RFC 3339, when the video was published
 	Started     string // RFC 3339, liveStreamingDetails.actualStartTime; empty for a video that was never live
+	Scheduled   string // RFC 3339, liveStreamingDetails.scheduledStartTime; empty for an upload
 }
+
+// Upcoming reports a stream that is scheduled and has not begun: it has a
+// scheduled start and no actual one. An upload has neither.
+func (it Item) Upcoming() bool { return it.Scheduled != "" && it.Started == "" }
 
 // Went is the instant the video went live: its start as a live stream or
 // premiere when it has one, else when it was published. It is what orders
@@ -244,12 +249,16 @@ func (c *Client) Uploads(ctx context.Context, playlist string) ([]Item, error) {
 	}
 }
 
-// LiveStarts asks videos.list for the instant each video went live
-// (liveStreamingDetails.actualStartTime, RFC 3339), 50 ids a call, and
-// returns it by id. A video that was never live, or is not in the answer, has
-// no entry.
-func (c *Client) LiveStarts(ctx context.Context, ids []string) (map[string]string, error) {
-	out := map[string]string{}
+// Live is what videos.list says of a video's liveStreamingDetails: when it
+// began (Actual) and when it was scheduled to (Scheduled), RFC 3339, either
+// empty when the answer has none.
+type Live struct{ Actual, Scheduled string }
+
+// LiveDetails asks videos.list for the liveStreamingDetails of each video
+// (50 ids a call) and returns them by id. A video that was never live (an
+// upload), or is not in the answer, has no entry.
+func (c *Client) LiveDetails(ctx context.Context, ids []string) (map[string]Live, error) {
+	out := map[string]Live{}
 	for len(ids) > 0 {
 		n := min(len(ids), pageSize)
 		q := url.Values{"part": {"liveStreamingDetails"}, "id": {strings.Join(ids[:n], ",")}, "maxResults": {fmt.Sprint(pageSize)}}
@@ -258,7 +267,8 @@ func (c *Client) LiveStarts(ctx context.Context, ids []string) (map[string]strin
 			Items []struct {
 				ID                   string `json:"id"`
 				LiveStreamingDetails struct {
-					ActualStartTime string `json:"actualStartTime"`
+					ActualStartTime    string `json:"actualStartTime"`
+					ScheduledStartTime string `json:"scheduledStartTime"`
 				} `json:"liveStreamingDetails"`
 			} `json:"items"`
 		}
@@ -266,8 +276,9 @@ func (c *Client) LiveStarts(ctx context.Context, ids []string) (map[string]strin
 			return nil, err
 		}
 		for _, it := range page.Items {
-			if t := it.LiveStreamingDetails.ActualStartTime; t != "" {
-				out[it.ID] = t
+			d := it.LiveStreamingDetails
+			if d.ActualStartTime != "" || d.ScheduledStartTime != "" {
+				out[it.ID] = Live{Actual: d.ActualStartTime, Scheduled: d.ScheduledStartTime}
 			}
 		}
 	}

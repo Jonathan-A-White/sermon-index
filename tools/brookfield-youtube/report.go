@@ -24,6 +24,8 @@ func (r *Result) Markdown() string {
 	w("- Skipped: %d\n", len(r.Skipped))
 	w("- Confirmed deleted, sermons dropped: %d\n", r.DeletedSermons)
 	w("- Confirmed deleted, Morning RePhil dropped: %d\n", r.DeletedRephil)
+	w("- Upcoming, taken out of the file, sermons: %d\n", r.UpcomingSermons)
+	w("- Upcoming, taken out of the file, Morning RePhil: %d\n", r.UpcomingRephil)
 	w("- Doubted and kept: %d (videos.list still returns them as public, so their old rows stay: sermons %d, Morning RePhil %d)\n", len(r.Unconfirmed), r.RetainedSermons, r.RetainedRephil)
 	w("- Sermons: %d (every video that is not a Morning RePhil), in `rows.jsonl`\n", len(r.Rows))
 	w("  - with a preacher: %d\n", r.WithPreacher)
@@ -61,6 +63,15 @@ func (r *Result) Markdown() string {
 		w(":\n")
 		for _, x := range r.Skipped {
 			w("  - `%s` %q: %s\n", x.ID, x.Title, x.Why)
+		}
+	}
+	w("- **Upcoming livestreams left out: %d**", len(r.Upcoming))
+	if len(r.Upcoming) == 0 {
+		w(".\n")
+	} else {
+		w(" (scheduled, not begun: no episode, row or number until the stream has started):\n")
+		for _, x := range r.Upcoming {
+			w("  - `%s` %q: upcoming, scheduled for %s\n", x.ID, x.Title, x.Scheduled)
 		}
 	}
 	w("- **Morning RePhil episodes whose title carries no number: %d**", len(r.Unnumbered))
@@ -152,7 +163,7 @@ func (r *Result) SourceTOML() string {
 #   YOUTUBE_API_KEY="$(mw secrets get youtube_api_key)" go run ./tools/brookfield-youtube
 #
 # from YouTube's official Data API (v3): channels.list, playlistItems.list and videos.list
-# (the start times of the Morning RePhil episodes), public metadata only, with a key. This file is rewritten by every run; edit
+# (the live details of every video: an upcoming stream is left out), public metadata only, with a key. This file is rewritten by every run; edit
 # the tool, not the file. Nothing is downloaded: no video, no audio, no caption.
 #
 # What the tool counted (REPORT.md lists what it could not sort):
