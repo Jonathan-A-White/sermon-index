@@ -176,18 +176,14 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 	if err != nil {
 		return err
 	}
-	// The numbers the file gave each video before: a video keeps its number
-	// however the dates move.
+	// The numbers Subsplash gave the episodes (the series page that
+	// subsplash-notes browse reads): an episode keeps those however the dates
+	// move; a number this tool counted is counted again each run.
 	kept, err := ReadRephil(rephilPath)
 	if err != nil {
 		return err
 	}
-	known := map[string]int{}
-	for _, k := range kept {
-		if k.URL != "" && k.Number > 0 {
-			known[strings.TrimPrefix(k.URL, watchURL)] = k.Number
-		}
-	}
+	known, knownDays := SubsplashNumbers(kept)
 	// A Morning RePhil episode is dated by when it went live, which is read
 	// for these videos only.
 	var rephilIDs []string
@@ -209,7 +205,7 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 	if err != nil {
 		return err
 	}
-	res := BuildWith(items, known, rowDates)
+	res := BuildWithSubsplash(items, known, knownDays, rowDates)
 	res.Units = c.Units
 	res.Handle = handle
 	if listPath != "" {
@@ -387,6 +383,7 @@ type Result struct {
 	DescriptionTitles                     int // descriptions that print a sermon title (not kept)
 	BadRefs                               []Bad
 	Unnumbered                            []string // RePhil ids with no number in the title
+	Counted                               []string // of those, the ids numbered here by date order (Subsplash gave no number)
 	RepeatedNumbers                       []int    // RePhil numbers that two videos carry
 	First, Last                           string   // the dates of the oldest and the newest video
 
@@ -411,11 +408,13 @@ func Build(items []Item) *Result { return BuildWith(items, nil, nil) }
 // episode's) was given by an earlier run (known; nil for none).
 //
 // A number a title prints is the episode's. An episode whose title prints
-// none keeps the number it was given before, unless a title prints that
-// number or another episode keeps it; otherwise it is the next after the
-// highest number of the episodes before it, skipping every number a title
-// prints or an episode keeps, so no two videos share a number and a video's
-// number does not move with the others' dates (de57e63).
+// none takes the number Subsplash gave its video (known), unless a title
+// prints that number or another episode has it; otherwise it is counted: the
+// next after the highest number of the episodes before it, skipping every
+// number a title prints or Subsplash gave, so no two videos share a number.
+// A counted number is not kept from run to run: a refresh that moved a date
+// had left 486, 487, 485 in date order 12-17, 12-20, 12-21 and 482 to 484
+// missing.
 //
 // An episode is dated by the day its title prints, else the day it went
 // live (Started), else the day it was published, and kept in that order.
@@ -425,6 +424,38 @@ func Build(items []Item) *Result { return BuildWith(items, nil, nil) }
 // was published: publishedAt moves when a video is made public later, and a
 // row's date does not move with it.
 func BuildWith(items []Item, known map[string]int, rowDates map[string]string) *Result {
+	return BuildWithSubsplash(items, known, nil, rowDates)
+}
+
+// SubsplashNumbers reads from the episodes file the numbers Subsplash gave:
+// those of a line that holds a share link, by video id when the line has a
+// url, else (a line only Subsplash has) by the day, as a list of numbers.
+// A line with no share holds a number this tool counted, which is not kept.
+func SubsplashNumbers(kept []RephilRow) (byVideo map[string]int, byDay map[string][]int) {
+	byVideo, byDay = map[string]int{}, map[string][]int{}
+	for _, k := range kept {
+		if k.Share == "" || k.Number <= 0 {
+			continue
+		}
+		if k.URL != "" {
+			byVideo[strings.TrimPrefix(k.URL, watchURL)] = k.Number
+		} else if k.Date != "" {
+			byDay[k.Date] = append(byDay[k.Date], k.Number)
+		}
+	}
+	return byVideo, byDay
+}
+
+// BuildWithSubsplash is BuildWith, given too the numbers Subsplash gave by
+// day (see SubsplashNumbers), for an episode whose video has none.
+//
+// An episode whose title prints no number takes, first, the number Subsplash
+// gave its video, else the one Subsplash gave its day when that is the one
+// number of the day and the only unnumbered episode of it; only then is it
+// counted: the next after the highest number of the episodes before it
+// (Result.Counted names those). A counted number is not kept from one run to
+// the next: the episodes are counted again in date order.
+func BuildWithSubsplash(items []Item, known map[string]int, knownDays map[string][]int, rowDates map[string]string) *Result {
 	res := &Result{Seen: len(items), Published: map[string]string{}}
 	seen := map[string]bool{}
 	var kept []Item
@@ -459,10 +490,32 @@ func BuildWith(items []Item, known map[string]int, rowDates map[string]string) *
 			}
 		}
 	}
+	epDateOf := func(it Item) string {
+		d := datePart(it.Published)
+		if s := datePart(it.Started); s != "" {
+			d = s
+		}
+		if t := titleDate(it.Title); t != "" {
+			d = t
+		}
+		return d
+	}
+	unnumberedOn := map[string]int{}
+	for _, it := range kept {
+		if rephilRE.MatchString(it.Title) && rephilNumRE.FindStringSubmatch(it.Title) == nil {
+			unnumberedOn[epDateOf(it)]++
+		}
+	}
 	keeps := map[string]int{}
 	for _, it := range kept {
+		if !rephilRE.MatchString(it.Title) || rephilNumRE.FindStringSubmatch(it.Title) != nil {
+			continue
+		}
 		n := known[it.VideoID]
-		if n > 0 && rephilRE.MatchString(it.Title) && rephilNumRE.FindStringSubmatch(it.Title) == nil && !reserved[n] {
+		if d := epDateOf(it); n == 0 && len(knownDays[d]) == 1 && unnumberedOn[d] == 1 {
+			n = knownDays[d][0]
+		}
+		if n > 0 && !reserved[n] {
 			keeps[it.VideoID] = n
 			reserved[n] = true
 		}
@@ -475,23 +528,18 @@ func BuildWith(items []Item, known map[string]int, rowDates map[string]string) *
 		res.Published[it.VideoID] = it.Published
 		pubDate := datePart(it.Published)
 		if rephilRE.MatchString(it.Title) {
-			epDate := pubDate
-			if d := datePart(it.Started); d != "" {
-				epDate = d
-			}
-			if d := titleDate(it.Title); d != "" {
-				epDate = d
-			}
-			// A title that prints no number keeps the number it had, else is
-			// the next after the highest number before it; with none before,
-			// its place in publish order (1 is the oldest). Never one that
-			// is another's.
+			epDate := epDateOf(it)
+			// A title that prints no number takes the number Subsplash gave
+			// it, else is counted: the next after the highest number before
+			// it; with none before, its place in publish order (1 is the
+			// oldest). Never one that is another's.
 			var n int
 			if m := rephilNumRE.FindStringSubmatch(it.Title); m != nil {
 				n, _ = strconv.Atoi(m[1])
 			} else {
 				res.Unnumbered = append(res.Unnumbered, it.VideoID)
 				if n = keeps[it.VideoID]; n == 0 {
+					res.Counted = append(res.Counted, it.VideoID)
 					n = highest + 1
 					if highest == 0 {
 						n = len(res.Rephil) + 1
