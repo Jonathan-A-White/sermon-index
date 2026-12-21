@@ -59,7 +59,11 @@ func (r *Result) Markdown() string {
 	if len(r.Unnumbered) == 0 {
 		w(".\n")
 	} else {
-		w(". Each keeps the number an earlier run gave it (the number the file holds for its video), else is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:\n")
+		counted := map[string]bool{}
+		for _, id := range r.Counted {
+			counted[id] = true
+		}
+		w(". Each takes the number Subsplash gave it (the share link in the file, from the series page `subsplash-notes browse` reads), else is **counted**: the next after the highest number a title prints or Subsplash gave among the episodes published before it (or, with none before it, its place in publish order, 1 being the oldest). A counted number is not kept from one run to the next, and is only a guess until `browse` fills the real one, so check it against the series:\n")
 		for _, id := range r.Unnumbered {
 			n := 0
 			for _, x := range r.Rephil {
@@ -67,8 +71,15 @@ func (r *Result) Markdown() string {
 					n = x.Number
 				}
 			}
-			w("  - `%s`: number %d\n", id, n)
+			if counted[id] {
+				w("  - `%s`: number %d, counted\n", id, n)
+			} else {
+				w("  - `%s`: number %d, Subsplash's\n", id, n)
+			}
 		}
+	}
+	if gaps := r.missingNumbers(); len(gaps) > 0 {
+		w("- **Morning RePhil numbers missing between the lowest and the highest:** %v.\n", gaps)
 	}
 	if len(r.RepeatedNumbers) > 0 {
 		w("- **Morning RePhil numbers carried by two or more videos:** %v.\n", r.RepeatedNumbers)
@@ -259,3 +270,26 @@ func renewReport(s string, m *Merge) string {
 const listParagraph = "`passages.tsv` is the church's own list of its sermons (series, Sunday, title, speaker, passage), typed by hand from screenshots of the church's app that the Governor took, or (the lines with a `row`) copied from a message in which he gave a sermon's title, date, preacher and passage as he read them in the app, for a sermon that has no notes; no tool reads the app. Each entry is matched to the one YouTube row of its date (a line with a `row` to that row, which tools/subsplash-links found within a day of the date), and that row takes the sermon's title, its preacher and its passage and keeps its watch link. An entry that cannot be matched to exactly one row, or whose passage the book table refuses, is named here and changes nothing; nothing is guessed."
 
 var paragraphRE = regexp.MustCompile("(?s)`passages\\.tsv` is the church's own list of its sermons.*?nothing is guessed\\.")
+
+// missingNumbers are the numbers between the lowest and the highest of the
+// episodes that no episode carries.
+func (r *Result) missingNumbers() []int {
+	have := map[int]bool{}
+	lo, hi := 0, 0
+	for _, x := range r.Rephil {
+		have[x.Number] = true
+		if lo == 0 || x.Number < lo {
+			lo = x.Number
+		}
+		if x.Number > hi {
+			hi = x.Number
+		}
+	}
+	var out []int
+	for n := lo; n <= hi; n++ {
+		if lo > 0 && !have[n] {
+			out = append(out, n)
+		}
+	}
+	return out
+}

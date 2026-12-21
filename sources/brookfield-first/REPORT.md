@@ -27,10 +27,10 @@ A row's date is the day its title prints ("August 23, 2020"), which is the Sunda
 - **Descriptions that print a sermon title: 26.** The title of the sermon is not kept (the story keeps only the video's own title, and the licence note keeps description text out); the preacher and the passage beside it are.
 - **Passages the book table refuses: 0**.
 - **Entries skipped: 0** (none was private, deleted or listed twice).
-- **Morning RePhil episodes whose title carries no number: 3**. Each keeps the number an earlier run gave it (the number the file holds for its video), else is numbered as the next after the highest number a title prints among the episodes published before it (or, with none before it, by its place in publish order, 1 being the oldest); check it against the series, since a number counted so can repeat one that a title prints:
-  - `vz5jGes6Xcc`: number 486
-  - `lqeqmwixWss`: number 487
-  - `a246pqcjWhM`: number 485
+- **Morning RePhil episodes whose title carries no number: 3**. Each takes the number Subsplash gave it (the share link in the file, from the series page `subsplash-notes browse` reads), else is **counted**: the next after the highest number a title prints or Subsplash gave among the episodes published before it (or, with none before it, its place in publish order, 1 being the oldest). A counted number is not kept from one run to the next, and is only a guess until `browse` fills the real one, so check it against the series:
+  - `vz5jGes6Xcc`: number 482, counted
+  - `lqeqmwixWss`: number 483, counted
+  - `a246pqcjWhM`: number 484, counted
 
 ## The church's list
 
