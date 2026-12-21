@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,14 +78,15 @@ func TestBuildDatesAnEpisodeByTheChurchsDay(t *testing.T) {
 // The 2026-12-01 refresh (de57e63): MznqGO5oI2U's date moved from 11-22 to
 // 11-30, so the unnumbered 11-26 video, numbered 482 after it, was numbered
 // 481 and two videos shared #481. A number once given to a video stays, and a
-// number a title prints is never given to another.
+// number a title prints is never given to another. (The number is counted
+// again each run and comes out the same.)
 func TestBuildKeepsANumberAndNeverGivesTwoVideosOne(t *testing.T) {
 	run1 := []Item{
 		{VideoID: "vZfcRe7Qz6c", Title: "Morning RePhil", Published: "2026-11-26T13:00:00Z"},
 		{VideoID: "MznqGO5oI2U", Title: "Morning RePhil #481", Published: "2026-11-22T13:00:00Z"},
 		{VideoID: "a1x_g9kP71M", Title: "Morning RePhil #480", Published: "2026-11-20T13:00:00Z"},
 	}
-	first := BuildWith(run1, nil, nil)
+	first := BuildWith(run1, nil)
 	known := map[string]int{}
 	for _, r := range first.Rephil {
 		known[r.URL[len(watchURL):]] = r.Number
@@ -98,7 +100,7 @@ func TestBuildKeepsANumberAndNeverGivesTwoVideosOne(t *testing.T) {
 		{VideoID: "vZfcRe7Qz6c", Title: "Morning RePhil", Published: "2026-11-26T13:00:00Z"},
 		{VideoID: "a1x_g9kP71M", Title: "Morning RePhil #480", Published: "2026-11-20T13:00:00Z"},
 	}
-	second := BuildWith(run2, known, nil)
+	second := BuildWith(run2, nil)
 	seen := map[int]string{}
 	for _, r := range second.Rephil {
 		id := r.URL[len(watchURL):]
@@ -112,16 +114,6 @@ func TestBuildKeepsANumberAndNeverGivesTwoVideosOne(t *testing.T) {
 	}
 	if len(second.RepeatedNumbers) != 0 {
 		t.Errorf("repeated numbers %v", second.RepeatedNumbers)
-	}
-	// Without the earlier run's numbers (the file as de57e63 left it, the
-	// unnumbered video held as 481) the clash is still undone.
-	healed := BuildWith(run2, map[string]int{"vZfcRe7Qz6c": 481, "MznqGO5oI2U": 481}, nil)
-	byID := map[string]int{}
-	for _, r := range healed.Rephil {
-		byID[r.URL[len(watchURL):]] = r.Number
-	}
-	if byID["MznqGO5oI2U"] != 481 || byID["vZfcRe7Qz6c"] != 482 {
-		t.Errorf("healed numbers %v, want the title's 481 kept and the other 482", byID)
 	}
 }
 
@@ -150,8 +142,8 @@ func TestBuildDatesAnEpisodeByTitleThenGoingLiveThenPublishing(t *testing.T) {
 	}
 }
 
-// A run keeps the number Subsplash gave an unnumbered video (the line holds a
-// share link; here 999, not the 478 its place would give), dates the episodes by the day they
+// A run counts an unnumbered video again though its line holds a share link
+// (999 was a stale number: the next after #477 is 478), dates the episodes by the day they
 // went live, asks videos.list for the live details of every video (an
 // upcoming stream is left out, a sermon's as well as an episode), and
 // writes the report with the rows that have no preacher, as the hourly merge
@@ -182,8 +174,8 @@ func TestRunKeepsNumbersAndReportsLikeTheHourlyMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(rephil)
-	if !strings.Contains(string(b), `"number":999,"title":"Morning RePhil","date":"2026-11-08","url":"https://www.youtube.com/watch?v=repHilNoNo1","share"`) {
-		t.Errorf("the unnumbered video lost its number or kept a stale date:\n%s", b)
+	if !strings.Contains(string(b), `"number":478,"title":"Morning RePhil","date":"2026-11-08","url":"https://www.youtube.com/watch?v=repHilNoNo1","share"`) {
+		t.Errorf("the unnumbered video was not counted again or kept a stale date:\n%s", b)
 	}
 	for _, r := range reqs {
 		// The live-details call (part=liveStreamingDetails) asks about every
@@ -221,8 +213,7 @@ func TestRunRecountsCountedNumbersInDateOrder(t *testing.T) {
 		{Number: 487, Title: "Morning RePhil", Date: "2026-12-20", URL: watchURL + "lqeqmwixWss"},
 		{Number: 485, Title: "Morning RePhil", Date: "2026-12-21", URL: watchURL + "a246pqcjWhM"},
 	}
-	byVideo, byDay := SubsplashNumbers(kept)
-	res := BuildWithSubsplash(items, byVideo, byDay, nil)
+	res := BuildWithOnly(items, SubsplashOnly(kept), nil)
 	got := map[string]int{}
 	for _, r := range res.Rephil {
 		got[r.URL[len(watchURL):]] = r.Number
@@ -238,33 +229,120 @@ func TestRunRecountsCountedNumbersInDateOrder(t *testing.T) {
 	}
 }
 
-// An unnumbered episode whose day Subsplash's series page names (a line with
-// a share and no url, written by subsplash-notes browse) takes that number,
-// and the counted ones go on after it.
-func TestBuildTakesSubsplashsNumberForAnUnnumberedEpisode(t *testing.T) {
+// A line only Subsplash has (a share link and no url, written by
+// subsplash-notes browse) is numbered with the channel's episodes: a counted
+// video never takes its number, and a video with a share link is counted again
+// like any other, its old number not kept (mw-qtu3zvz.313: browse had written
+// 224 to 226 by place and the number was trusted for good).
+func TestBuildNumbersTheLinesOnlySubsplashHasWithTheChannelsEpisodes(t *testing.T) {
 	kept := []RephilRow{
-		{Number: 482, Title: "Morning RePhil #482", Date: "2026-12-17", Share: "https://brookfieldfirst.subspla.sh/abc1234"},
-		{Number: 481, Title: "Morning RePhil #481", Date: "2026-11-30", URL: watchURL + "MznqGO5oI2U"},
-		// A video's own line with a share: Subsplash's number for it.
+		{Number: 224, Title: "Morning RePhil", Date: "2026-12-07", Share: "https://brookfieldfirst.subspla.sh/abc1234"},
 		{Number: 490, Title: "Morning RePhil", Date: "2026-12-21", URL: watchURL + "a246pqcjWhM", Share: "https://brookfieldfirst.subspla.sh/zzz9999"},
+		{Number: 481, Title: "Morning RePhil #481", Date: "2026-11-30", URL: watchURL + "MznqGO5oI2U"},
 	}
 	items := []Item{
-		{VideoID: "vz5jGes6Xcc", Title: "Morning RePhil", Published: "2026-12-17T13:00:00Z"},
-		{VideoID: "lqeqmwixWss", Title: "Morning RePhil", Published: "2026-12-20T13:00:00Z"},
 		{VideoID: "a246pqcjWhM", Title: "Morning RePhil", Published: "2026-12-21T13:00:00Z"},
 		{VideoID: "MznqGO5oI2U", Title: "Morning RePhil #481", Published: "2026-11-30T13:00:00Z"},
 	}
-	byVideo, byDay := SubsplashNumbers(kept)
-	res := BuildWithSubsplash(items, byVideo, byDay, nil)
+	res := BuildWithOnly(items, SubsplashOnly(kept), nil)
+	if len(res.OnlyNumbers) != 1 || res.OnlyNumbers[0] != 482 {
+		t.Errorf("the Subsplash-only line is %v, want 482", res.OnlyNumbers)
+	}
 	got := map[string]int{}
 	for _, r := range res.Rephil {
 		got[r.URL[len(watchURL):]] = r.Number
 	}
-	if got["vz5jGes6Xcc"] != 482 || got["a246pqcjWhM"] != 490 || got["lqeqmwixWss"] != 483 {
-		t.Errorf("numbers %v, want 482 (Subsplash's, by day), 483 counted, 490 (Subsplash's)", got)
+	if got["a246pqcjWhM"] != 483 || got["MznqGO5oI2U"] != 481 {
+		t.Errorf("numbers %v, want 483 counted after the line, and 481", got)
 	}
-	if len(res.Counted) != 1 || res.Counted[0] != "lqeqmwixWss" {
-		t.Errorf("counted %v, want only lqeqmwixWss", res.Counted)
+	if len(res.Counted) != 1 || res.Counted[0] != "a246pqcjWhM" {
+		t.Errorf("counted %v", res.Counted)
+	}
+}
+
+// A Subsplash-only line and the one unnumbered video of its day are the same
+// episode: one number, which KeepRephil then joins.
+func TestBuildPairsALineOnlySubsplashHasWithTheVideoOfItsDay(t *testing.T) {
+	kept := []RephilRow{
+		{Number: 482, Title: "Morning RePhil", Date: "2026-12-07", Share: "https://brookfieldfirst.subspla.sh/abc1234"},
+	}
+	items := []Item{
+		{VideoID: "newVideo0001", Title: "Morning RePhil", Published: "2026-12-07T13:00:00Z"},
+		{VideoID: "MznqGO5oI2U", Title: "Morning RePhil #481", Published: "2026-11-30T13:00:00Z"},
+	}
+	res := BuildWithOnly(items, SubsplashOnly(kept), nil)
+	if res.OnlyNumbers[0] != 482 || res.Rephil[1].Number != 482 {
+		t.Errorf("line %v, video %d: want 482 each", res.OnlyNumbers, res.Rephil[1].Number)
+	}
+	rows := KeepRephil(res.Rephil, res.NumberOnly(kept))
+	if len(rows) != 2 || rows[1].Share == "" || rows[1].URL == "" {
+		t.Errorf("not joined: %+v", rows)
+	}
+}
+
+// A line only Subsplash has whose title prints a number: the video of that
+// day with no number in its title takes it.
+func TestBuildGivesTheVideoTheNumberALineOnlySubsplashHasPrints(t *testing.T) {
+	kept := []RephilRow{
+		{Number: 150, Title: "Morning RePhil #150", Date: "2025-03-03", Share: "https://brookfieldfirst.subspla.sh/abc1234"},
+	}
+	items := []Item{{VideoID: "vidNoNumber1", Title: "Morning RePhil", Published: "2025-03-03T13:00:00Z"}}
+	res := BuildWithOnly(items, SubsplashOnly(kept), nil)
+	if res.Rephil[0].Number != 150 || len(res.Counted) != 0 {
+		t.Errorf("number %d, counted %v", res.Rephil[0].Number, res.Counted)
+	}
+}
+
+// The file subsplash-notes browse left (the 2026-12-21 case, see its
+// TestBrowseSeriesOnlyNumbersUnnumberedEpisodesByDate): a run of this tool on
+// it, the channel not listing the 2026-12-07 episode, changes no number.
+func TestRunChangesNoNumberOnWhatBrowseWrote(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "sources", "brookfield-first")
+	rephil := filepath.Join(dir, "data", "morning-rephil.jsonl")
+	if err := os.MkdirAll(filepath.Dir(rephil), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shr := "https://brookfieldfirst.subspla.sh/"
+	file := strings.Join([]string{
+		`{"number":479,"title":"Morning RePhil #479","date":"2026-11-13","url":"` + watchURL + `rephil479aaa","share":"` + shr + `a479xxx"}`,
+		`{"number":480,"title":"Morning RePhil #480","date":"2026-11-20","url":"` + watchURL + `a1x_g9kP71M","share":"` + shr + `4mtb8cj"}`,
+		`{"number":481,"title":"Morning RePhil #481","date":"2026-11-30","url":"` + watchURL + `MznqGO5oI2U","share":"` + shr + `95qqxrb"}`,
+		`{"number":482,"title":"Morning RePhil","date":"2026-12-07","share":"` + shr + `cnhq4hr"}`,
+		`{"number":483,"title":"Morning RePhil","date":"2026-12-21","url":"` + watchURL + `a246pqcjWhM","share":"` + shr + `p9hhtqc"}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(rephil, []byte(file), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	videos := [][3]string{
+		{"a246pqcjWhM", "Morning RePhil", "2026-12-21T13:00:00Z"},
+		{"MznqGO5oI2U", "Morning RePhil #481", "2026-11-30T13:00:00Z"},
+		{"a1x_g9kP71M", "Morning RePhil #480", "2026-11-20T13:00:00Z"},
+		{"rephil479aaa", "Morning RePhil #479", "2026-11-13T13:00:00Z"},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/youtube/v3/channels":
+			w.Write(fixture(t, "channel.json"))
+		case "/youtube/v3/playlistItems":
+			var items []string
+			for _, v := range videos {
+				items = append(items, `{"snippet":{"publishedAt":"`+v[2]+`","title":"`+v[1]+`","description":"","resourceId":{"videoId":"`+v[0]+`"}}}`)
+			}
+			w.Write([]byte(`{"items":[` + strings.Join(items, ",") + `]}`))
+		default:
+			w.Write([]byte(`{"items":[]}`))
+		}
+	}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Key: testKey, HTTP: srv.Client(), Gap: time.Nanosecond}
+	if err := run(context.Background(), c, "@BrookfieldFirst", out, rephil, "", "", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(rephil)
+	if string(got) != file {
+		t.Errorf("a run changed the file:\n%s\nwas:\n%s", got, file)
 	}
 }
 

@@ -82,7 +82,7 @@ func (r *Result) Markdown() string {
 		for _, id := range r.Counted {
 			counted[id] = true
 		}
-		w(". Each takes the number Subsplash gave it (the share link in the file, from the series page `subsplash-notes browse` reads), else is **counted**: the next after the highest number a title prints or Subsplash gave among the episodes published before it (or, with none before it, its place in publish order, 1 being the oldest). A counted number is not kept from one run to the next, and is only a guess until `browse` fills the real one, so check it against the series:\n")
+		w(". Each is **counted**: the next after the highest number a title prints among the episodes published before it, Subsplash's own lines (the share link in the file, from the series page `subsplash-notes browse` reads) counted with the rest (or, with none before it, its place in publish order, 1 being the oldest). Only a number a title prints is kept: a counted number is counted again each run, on a line with a share link too, and `browse` counts by the same rule (`internal/rephilnum`), so check it against the series:\n")
 		for _, id := range r.Unnumbered {
 			n := 0
 			for _, x := range r.Rephil {

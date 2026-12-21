@@ -62,6 +62,7 @@ import (
 	_ "time/tzdata" // the church's zone, on a host with no zoneinfo
 
 	"github.com/Jonathan-A-White/sermon-index/internal/passage"
+	"github.com/Jonathan-A-White/sermon-index/internal/rephilnum"
 	"github.com/Jonathan-A-White/sermon-index/internal/sources"
 )
 
@@ -185,14 +186,15 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 	if err != nil {
 		return err
 	}
-	// The numbers Subsplash gave the episodes (the series page that
-	// subsplash-notes browse reads): an episode keeps those however the dates
-	// move; a number this tool counted is counted again each run.
+	// The episodes file as it is: the lines only Subsplash has (no url, from
+	// the series page that subsplash-notes browse reads) are numbered with the
+	// channel's episodes, by the same rule (internal/rephilnum); only a number
+	// a title prints is kept, any other is counted again each run.
 	kept, err := ReadRephil(rephilPath)
 	if err != nil {
 		return err
 	}
-	known, knownDays := SubsplashNumbers(kept)
+	only := SubsplashOnly(kept)
 	// The videos the answer leaves in doubt (entries given as "Deleted video",
 	// rows the answer does not list) are asked about directly: one videos.list
 	// confirms a video gone (its row is dropped) or still public (its old row
@@ -232,7 +234,8 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 	if err != nil {
 		return err
 	}
-	res := BuildWithSubsplash(items, known, knownDays, rowDates)
+	res := BuildWithOnly(items, only, rowDates)
+	kept = res.NumberOnly(kept)
 	doubts.Apply(res)
 	res.DropUpcoming(held)
 	res.Units = c.Units
@@ -420,6 +423,9 @@ type Result struct {
 	DeletedSermons, DeletedRephil   int
 	Rows                            []sources.Row
 	Rephil                          []RephilRow
+	// OnlyNumbers are the numbers of the lines only Subsplash has that
+	// BuildWithOnly was given, in the order given.
+	OnlyNumbers []int
 	// Published maps a video id to the instant it was published (RFC 3339).
 	Published map[string]string
 
@@ -430,7 +436,7 @@ type Result struct {
 	DescriptionTitles                     int      // descriptions that print a sermon title (not kept)
 	BadRefs                               []Bad
 	Unnumbered                            []string // RePhil ids with no number in the title
-	Counted                               []string // of those, the ids numbered here by date order (Subsplash gave no number)
+	Counted                               []string // of those, the ids counted here in date order (no title printed a number)
 	RepeatedNumbers                       []int    // RePhil numbers that two videos carry
 	First, Last                           string   // the dates of the oldest and the newest video
 
@@ -441,7 +447,6 @@ type Result struct {
 var (
 	privateTitle = regexp.MustCompile(`(?i)^(private|deleted) video$`)
 	rephilRE     = regexp.MustCompile(`(?i)morning\s+rephil`)
-	rephilNumRE  = regexp.MustCompile(`(?i)morning\s+rephil[^\d]{0,5}(\d+)`)
 	titleDateRE  = regexp.MustCompile(`\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),\s+(\d{4})\b`)
 	descTitleRE  = regexp.MustCompile(`(?i)\bsermon title:`)
 	preacherRE   = regexp.MustCompile(`\((?:Pastor|Pastors|Rev\.?|Reverend|Dr\.?|Elder|Bishop)\s+([A-Z][A-Za-z.'’ -]{1,40})\)`)
@@ -449,19 +454,18 @@ var (
 
 // Build sorts the playlist's entries into sermons and Morning RePhil
 // episodes, oldest first. See BuildWith.
-func Build(items []Item) *Result { return BuildWith(items, nil, nil) }
+func Build(items []Item) *Result { return BuildWith(items, nil) }
 
-// BuildWith is Build, given the number each video id (a Morning RePhil
-// episode's) was given by an earlier run (known; nil for none).
+// BuildWith is Build, given the date the file already holds for each sermon's
+// video id (rowDates; nil for none).
 //
 // A number a title prints is the episode's. An episode whose title prints
-// none takes the number Subsplash gave its video (known), unless a title
-// prints that number or another episode has it; otherwise it is counted: the
-// next after the highest number of the episodes before it, skipping every
-// number a title prints or Subsplash gave, so no two videos share a number.
-// A counted number is not kept from run to run: a refresh that moved a date
-// had left 486, 487, 485 in date order 12-17, 12-20, 12-21 and 482 to 484
-// missing.
+// none is counted: the next after the highest number of the episodes before
+// it, skipping every number a title prints, so no two videos share a number
+// (internal/rephilnum, the rule tools/subsplash-notes browse numbers by too).
+// A counted number is not kept from run to run, whether its line holds a share
+// link or not: a refresh that moved a date had left 486, 487, 485 in date
+// order 12-17, 12-20, 12-21 and 482 to 484 missing.
 //
 // A video that is a stream scheduled and not begun (Item.Scheduled and no
 // Started: upcoming) is neither an episode nor a sermon row and takes no
@@ -475,39 +479,52 @@ func Build(items []Item) *Result { return BuildWith(items, nil, nil) }
 // already holds for its video id (rowDates; nil for none), else the day it
 // was published: publishedAt moves when a video is made public later, and a
 // row's date does not move with it.
-func BuildWith(items []Item, known map[string]int, rowDates map[string]string) *Result {
-	return BuildWithSubsplash(items, known, nil, rowDates)
+func BuildWith(items []Item, rowDates map[string]string) *Result {
+	return BuildWithOnly(items, nil, rowDates)
 }
 
-// SubsplashNumbers reads from the episodes file the numbers Subsplash gave:
-// those of a line that holds a share link, by video id when the line has a
-// url, else (a line only Subsplash has) by the day, as a list of numbers.
-// A line with no share holds a number this tool counted, which is not kept.
-func SubsplashNumbers(kept []RephilRow) (byVideo map[string]int, byDay map[string][]int) {
-	byVideo, byDay = map[string]int{}, map[string][]int{}
+// SubsplashOnly are the lines of the episodes file with no url: the episodes
+// only Subsplash has, which tools/subsplash-notes browse wrote from the series
+// page, with the share link and no video.
+func SubsplashOnly(kept []RephilRow) []RephilRow {
+	var only []RephilRow
 	for _, k := range kept {
-		if k.Share == "" || k.Number <= 0 {
-			continue
-		}
-		if k.URL != "" {
-			byVideo[strings.TrimPrefix(k.URL, watchURL)] = k.Number
-		} else if k.Date != "" {
-			byDay[k.Date] = append(byDay[k.Date], k.Number)
+		if k.URL == "" {
+			only = append(only, k)
 		}
 	}
-	return byVideo, byDay
+	return only
 }
 
-// BuildWithSubsplash is BuildWith, given too the numbers Subsplash gave by
-// day (see SubsplashNumbers), for an episode whose video has none.
+// NumberOnly gives each line of kept with no url the number BuildWithOnly
+// counted for it (Result.OnlyNumbers), in the order SubsplashOnly gave them.
+func (r *Result) NumberOnly(kept []RephilRow) []RephilRow {
+	out := append([]RephilRow(nil), kept...)
+	j := 0
+	for i := range out {
+		if out[i].URL != "" {
+			continue
+		}
+		if j < len(r.OnlyNumbers) {
+			out[i].Number = r.OnlyNumbers[j]
+		}
+		j++
+	}
+	return out
+}
+
+// BuildWithOnly is BuildWith, given too the lines only Subsplash has (see
+// SubsplashOnly), which take part in the numbering: each is an episode of its
+// own day, numbered as the channel's are, so a counted episode never takes a
+// number one of them has. Result.OnlyNumbers has their numbers, in the order
+// given.
 //
-// An episode whose title prints no number takes, first, the number Subsplash
-// gave its video, else the one Subsplash gave its day when that is the one
-// number of the day and the only unnumbered episode of it; only then is it
-// counted: the next after the highest number of the episodes before it
-// (Result.Counted names those). A counted number is not kept from one run to
-// the next: the episodes are counted again in date order.
-func BuildWithSubsplash(items []Item, known map[string]int, knownDays map[string][]int, rowDates map[string]string) *Result {
+// A Subsplash-only line is the one episode of its day that the channel's list
+// has without a number in its title when that is the only such episode of the
+// day and the only Subsplash-only line of it: both then take one number (the
+// line's if its title prints one, else the one counted), so KeepRephil joins
+// them. Result.Counted names the episodes counted.
+func BuildWithOnly(items []Item, only []RephilRow, rowDates map[string]string) *Result {
 	res := &Result{Seen: len(items), Published: map[string]string{}}
 	seen := map[string]bool{}
 	var kept []Item
@@ -536,17 +553,6 @@ func BuildWithSubsplash(items []Item, known map[string]int, knownDays map[string
 		return kept[i].VideoID < kept[j].VideoID
 	})
 
-	// The numbers no new number may take: those a title prints, and those an
-	// unnumbered episode keeps (once, and not one a title prints).
-	reserved := map[int]bool{}
-	for _, it := range kept {
-		if rephilRE.MatchString(it.Title) {
-			if m := rephilNumRE.FindStringSubmatch(it.Title); m != nil {
-				n, _ := strconv.Atoi(m[1])
-				reserved[n] = true
-			}
-		}
-	}
 	epDateOf := func(it Item) string {
 		d := datePart(it.Published)
 		if s := datePart(it.Started); s != "" {
@@ -557,57 +563,119 @@ func BuildWithSubsplash(items []Item, known map[string]int, knownDays map[string
 		}
 		return d
 	}
-	unnumberedOn := map[string]int{}
+	// The episodes of the channel and the lines only Subsplash has are
+	// numbered together, oldest first, by internal/rephilnum.
+	unnumberedOn := map[string][]string{} // day: the videos whose title prints no number
+	ytPrinted := map[int]bool{}
 	for _, it := range kept {
-		if rephilRE.MatchString(it.Title) && rephilNumRE.FindStringSubmatch(it.Title) == nil {
-			unnumberedOn[epDateOf(it)]++
-		}
-	}
-	keeps := map[string]int{}
-	for _, it := range kept {
-		if !rephilRE.MatchString(it.Title) || rephilNumRE.FindStringSubmatch(it.Title) != nil {
+		if !rephilRE.MatchString(it.Title) {
 			continue
 		}
-		n := known[it.VideoID]
-		if d := epDateOf(it); n == 0 && len(knownDays[d]) == 1 && unnumberedOn[d] == 1 {
-			n = knownDays[d][0]
+		if p := rephilnum.Printed(it.Title); p > 0 {
+			ytPrinted[p] = true
+		} else {
+			d := epDateOf(it)
+			unnumberedOn[d] = append(unnumberedOn[d], it.VideoID)
 		}
-		if n > 0 && !reserved[n] {
-			keeps[it.VideoID] = n
-			reserved[n] = true
+	}
+	onlyBare, onlyPrinted := map[string][]int{}, map[string][]int{}
+	for i, o := range only {
+		if o.Date == "" {
+			continue
 		}
+		if rephilnum.Printed(o.Title) == 0 {
+			onlyBare[o.Date] = append(onlyBare[o.Date], i)
+		} else {
+			onlyPrinted[o.Date] = append(onlyPrinted[o.Date], i)
+		}
+	}
+	paired := map[int]string{} // a bare line: the video that is the same episode
+	takes := map[string]int{}  // a video: the number its day's line prints
+	takenBy := map[int]string{}
+	for d, ids := range unnumberedOn {
+		if len(ids) != 1 {
+			continue
+		}
+		b, p := onlyBare[d], onlyPrinted[d]
+		switch {
+		case len(b) == 1 && len(p) == 0:
+			paired[b[0]] = ids[0]
+		case len(p) == 1 && len(b) == 0:
+			if n := rephilnum.Printed(only[p[0]].Title); !ytPrinted[n] {
+				takes[ids[0]] = n
+				takenBy[p[0]] = ids[0]
+			}
+		}
+	}
+	type entry struct {
+		order, key string
+		printed    int
+		video      string // the channel's episode, "" for a line only Subsplash has
+		line       int    // the line's index in only
+	}
+	var entries []entry
+	for _, it := range kept {
+		if rephilRE.MatchString(it.Title) {
+			p := rephilnum.Printed(it.Title)
+			if p == 0 {
+				p = takes[it.VideoID]
+			}
+			entries = append(entries, entry{order: it.Went(), key: it.VideoID, printed: p, video: it.VideoID})
+		}
+	}
+	for i, o := range only {
+		if _, ok := paired[i]; ok || takenBy[i] != "" || o.Date == "" {
+			continue
+		}
+		entries = append(entries, entry{order: o.Date + "T12:00:00Z", key: "~" + strconv.Itoa(i), printed: rephilnum.Printed(o.Title), line: i})
+	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		if entries[i].order != entries[j].order {
+			return entries[i].order < entries[j].order
+		}
+		return entries[i].key < entries[j].key
+	})
+	printed := make([]int, len(entries))
+	for i, e := range entries {
+		printed[i] = e.printed
+	}
+	counts, wasCounted := rephilnum.Count(printed)
+	numberOf := map[string]int{}
+	countedID := map[string]bool{}
+	res.OnlyNumbers = make([]int, len(only))
+	for i, o := range only {
+		res.OnlyNumbers[i] = o.Number
+		if n := rephilnum.Printed(o.Title); takenBy[i] != "" {
+			res.OnlyNumbers[i] = n
+		}
+	}
+	for i, e := range entries {
+		if e.video != "" {
+			numberOf[e.video] = counts[i]
+			countedID[e.video] = wasCounted[i]
+		} else {
+			res.OnlyNumbers[e.line] = counts[i]
+		}
+	}
+	for i, id := range paired {
+		res.OnlyNumbers[i] = numberOf[id]
 	}
 
 	var dates []string
 	numbers := map[int]int{}
-	highest := 0 // the highest number an episode published so far carries
 	for _, it := range kept {
 		res.Published[it.VideoID] = it.Published
 		pubDate := datePart(it.Published)
 		if rephilRE.MatchString(it.Title) {
 			epDate := epDateOf(it)
-			// A title that prints no number takes the number Subsplash gave
-			// it, else is counted: the next after the highest number before
-			// it; with none before, its place in publish order (1 is the
-			// oldest). Never one that is another's.
-			var n int
-			if m := rephilNumRE.FindStringSubmatch(it.Title); m != nil {
-				n, _ = strconv.Atoi(m[1])
-			} else {
+			// A title that prints a number has it; any other is counted with
+			// the rest (see BuildWithOnly).
+			n := numberOf[it.VideoID]
+			if rephilnum.Printed(it.Title) == 0 {
 				res.Unnumbered = append(res.Unnumbered, it.VideoID)
-				if n = keeps[it.VideoID]; n == 0 {
+				if countedID[it.VideoID] {
 					res.Counted = append(res.Counted, it.VideoID)
-					n = highest + 1
-					if highest == 0 {
-						n = len(res.Rephil) + 1
-					}
-					for reserved[n] || numbers[n] > 0 {
-						n++
-					}
 				}
-			}
-			if n > highest {
-				highest = n
 			}
 			numbers[n]++
 			res.Rephil = append(res.Rephil, RephilRow{Number: n, Title: it.Title, Date: epDate, URL: watchURL + it.VideoID})

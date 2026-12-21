@@ -25,7 +25,7 @@ func TestBuildWithKeepsTheDateTheFileHolds(t *testing.T) {
 		{VideoID: "sermonAAAA1", Title: "Sunday Service", Published: "2026-11-22T14:00:00Z"},
 		{VideoID: "sermonAAAA3", Title: "Service - November 8, 2026", Published: "2026-11-09T14:00:00Z"},
 	}
-	first := sermonDates(BuildWith(run1, nil, nil))
+	first := sermonDates(BuildWith(run1, nil))
 	if first["sermonAAAA1"] != "2026-11-22" {
 		t.Fatalf("first run %v", first)
 	}
@@ -34,7 +34,7 @@ func TestBuildWithKeepsTheDateTheFileHolds(t *testing.T) {
 		{VideoID: "sermonAAAA2", Title: "Another Sunday", Published: "2026-11-29T14:00:00Z"},
 		{VideoID: "sermonAAAA3", Title: "Service - November 8, 2026", Published: "2026-11-30T14:00:00Z"},
 	}
-	res := BuildWith(run2, nil, map[string]string{"sermonAAAA1": "2026-11-22", "sermonAAAA3": "2026-11-01"})
+	res := BuildWith(run2, map[string]string{"sermonAAAA1": "2026-11-22", "sermonAAAA3": "2026-11-01"})
 	got := sermonDates(res)
 	if got["sermonAAAA1"] != "2026-11-22" {
 		t.Errorf("a stored date moved with publishedAt: %q, want 2026-11-22", got["sermonAAAA1"])
@@ -88,7 +88,7 @@ func TestBuildWithDatesAMondayUploadTheSundayBefore(t *testing.T) {
 		{VideoID: "printed0001", Title: "Service - November 8, 2026", Published: "2026-11-09T14:00:00Z"},
 	}
 	stored := map[string]string{"monday00003": "2026-11-30"}
-	res := BuildWith(items, nil, stored)
+	res := BuildWith(items, stored)
 	got := sermonDates(res)
 	want := map[string]string{
 		"monday00001": "2026-11-15",
@@ -117,7 +117,7 @@ func TestSundaysWithNoRowListsTheGaps(t *testing.T) {
 		{VideoID: "a0000000003", Title: "Four", Published: "2026-01-26T14:00:00Z"}, // Monday: the 25th
 		{VideoID: "a0000000004", Title: "Last year", Published: "2025-12-14T16:00:00Z"},
 	}
-	res := BuildWith(items, nil, nil)
+	res := BuildWith(items, nil)
 	got := strings.Join(res.NoVideoSundays, ",")
 	if got != "2026-01-11" {
 		t.Errorf("NoVideoSundays %q, want 2026-01-11", got)

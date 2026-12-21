@@ -34,7 +34,7 @@ Sundays of the newest sermon's year with no sermon row, so no video on the chann
 - **Upcoming livestreams left out: 2** (scheduled, not begun: no episode, row or number until the stream has started):
   - `vz5jGes6Xcc` "Morning RePhil": upcoming, scheduled for 2026-12-25T15:00:00Z
   - `lqeqmwixWss` "Morning RePhil": upcoming, scheduled for 2026-12-28T15:00:00Z
-- **Morning RePhil episodes whose title carries no number: 1**. Each takes the number Subsplash gave it (the share link in the file, from the series page `subsplash-notes browse` reads), else is **counted**: the next after the highest number a title prints or Subsplash gave among the episodes published before it (or, with none before it, its place in publish order, 1 being the oldest). A counted number is not kept from one run to the next, and is only a guess until `browse` fills the real one, so check it against the series:
+- **Morning RePhil episodes whose title carries no number: 1**. Each is **counted**: the next after the highest number a title prints among the episodes published before it, Subsplash's own lines (the share link in the file, from the series page `subsplash-notes browse` reads) counted with the rest (or, with none before it, its place in publish order, 1 being the oldest). Only a number a title prints is kept: a counted number is counted again each run, on a line with a share link too, and `browse` counts by the same rule (`internal/rephilnum`), so check it against the series:
   - `a246pqcjWhM`: number 482, counted
 
 ## The church's list
