@@ -1,0 +1,17 @@
+# One run of scripts/check-brookfield-complete.sh, then it exits. Started by
+# sermon-index-brookfield-complete.timer. For `systemctl --user`.
+#
+# It exits non-zero, with a line for each finding in the journal, when a Sunday
+# since the last check has no sermon row, a Morning RePhil number is skipped,
+# repeated, out of date order or was numbered by count and not by title, or a
+# list shrank; OnFailure= then mails the Mayor (no page to anyone's phone).
+[Unit]
+Description=Sermon index: fail if Brookfield First's lists have a missing Sunday, a bad RePhil number or shrank
+OnFailure=mw-unit-failed@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh %h/sermon-index/scripts/check-brookfield-complete.sh
+
+# Type=oneshot has no start timeout by default.
+TimeoutStartSec=1min

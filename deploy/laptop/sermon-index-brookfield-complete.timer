@@ -1,0 +1,13 @@
+# Runs sermon-index-brookfield-complete.service once a day at 19:00 UTC, an hour
+# after the 18:00 refresh. For `systemctl --user`.
+[Unit]
+Description=Daily at 19:00 UTC, check that Brookfield First's lists are complete
+
+[Timer]
+OnCalendar=*-*-* 19:00:00 UTC
+# A host that was off at 19:00 checks when it wakes.
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
