@@ -72,7 +72,9 @@
 #      left and the run fails, so the page's "updated" goes stale.
 # A failed step does not hide the later ones that can still run (a Postern that
 # is down does not stop the inbox's links); the script exits 1 at the end if
-# any step failed, and the timer's OnFailure= tells the Mayor.
+# any step failed, and the timer's OnFailure= tells the Mayor. The last line
+# names each step that failed ("failed: <step>; <step>"), since the OnFailure=
+# mail carries only the journal's last 20 lines and later steps can print more.
 #
 # HOURLY_ROOT stands in for the checkout (the tests use it); SERMON_INDEX_HOME
 # for $HOME; GO and SERMONS for the commands (the unit sets SERMONS to
@@ -121,11 +123,16 @@ behind=$(git rev-list --count "HEAD..origin/$BRANCH")
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/subsplash-hourly.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 status=0
+# fail NAME: a step failed. Its words are said where it failed and again in the
+# last line of the run: the unit's OnFailure= mail carries only the journal's
+# last 20 lines, and the steps after the failure can print more than that.
+FAILED=
+fail() { status=1; FAILED="${FAILED:+$FAILED; }$1"; }
 
 # 2. The notes mails.
 if ! "$GO" run ./tools/subsplash-notes fetch; then
 	echo "subsplash-hourly: subsplash-notes fetch failed (see above); going on with the records and links there are" >&2
-	status=1
+	fail "subsplash-notes fetch"
 fi
 
 # 2b. The sermons with no notes, from the Governor's messages, onto passages.tsv.
@@ -133,19 +140,19 @@ if [ -r "$KEYFILE" ] && [ -n "$(tr -d ' \t\r\n' < "$KEYFILE")" ]; then
 	GKEY=$(tr -d ' \t\r\n' < "$KEYFILE")
 	if "$GO" run ./tools/subsplash-links --read-messages "$INBOX" --key "$GKEY" --rows "$ROWS" > "$TMP/nonotes.out"; then :; else
 		echo "subsplash-hourly: subsplash-links --read-messages failed (see above)" >&2
-		status=1
+		fail "subsplash-links --read-messages"
 	fi
 	cat "$TMP/nonotes.out"
 else
 	echo "subsplash-hourly: cannot read the Governor's public key at $KEYFILE; his 'No notes' messages were not read" >&2
-	status=1
+	fail "the Governor's public key was not readable"
 fi
 
 # 2c. The title and passage of each notes mail, onto passages.tsv: the records
 # file is git-ignored, so only a line of the tracked list keeps them on the row.
 if "$GO" run ./tools/subsplash-links --read-notes --rows "$ROWS" --passages "$SRC/passages.tsv" > "$TMP/notes.out"; then :; else
 	echo "subsplash-hourly: subsplash-links --read-notes failed (see above)" >&2
-	status=1
+	fail "subsplash-links --read-notes"
 fi
 cat "$TMP/notes.out"
 
@@ -153,7 +160,7 @@ cat "$TMP/notes.out"
 # a link whose address names such a sermon finds its row by the new title.
 if ! "$GO" run ./tools/brookfield-youtube --merge-only --out "$SRC"; then
 	echo "subsplash-hourly: brookfield-youtube --merge-only failed (see above)" >&2
-	status=1
+	fail "brookfield-youtube --merge-only"
 fi
 
 # 3. The link list, from the messages in the inbox, and the search PDFs.
@@ -186,7 +193,7 @@ fi
 # 4. The links.
 if "$GO" run ./tools/subsplash-links "$@" > "$TMP/links.out"; then :; else
 	echo "subsplash-hourly: subsplash-links failed (see above)" >&2
-	status=1
+	fail "subsplash-links"
 fi
 cat "$TMP/links.out"
 
@@ -226,7 +233,7 @@ if [ -n "$(git rev-list "origin/$BRANCH..HEAD")" ]; then
 		say "pushed to origin/$BRANCH"
 	else
 		echo "subsplash-hourly: git push origin $BRANCH failed; the commit is kept here and the next run pushes it" >&2
-		status=1
+		fail "git push"
 	fi
 fi
 
@@ -265,13 +272,13 @@ if compare; then
 		need=1
 	fi
 else
-	status=1
+	fail "compare with the service"
 	[ "$want" = "$have" ] || need=1
 fi
 if [ -n "$need" ]; then
 	if [ ! -r "$ENVFILE" ]; then
 		echo "subsplash-hourly: cannot read $ENVFILE; $SRC was not loaded" >&2
-		status=1
+		fail "sermons load (no env file)"
 	elif (
 		set -a
 		# shellcheck disable=SC1090
@@ -287,22 +294,22 @@ if [ -n "$need" ]; then
 				say "the service now holds rows.jsonl as it is"
 			else
 				echo "subsplash-hourly: after the load $cmp_n row(s) still differ from the service ($cmp_ids)" >&2
-				status=1
+				fail "rows differ from the service after the load"
 			fi
 		else
-			status=1
+			fail "compare with the service after the load"
 		fi
 	else
 		echo "subsplash-hourly: sermons load $ROOT/$SRC failed (see above); the next run loads again" >&2
-		status=1
+		fail "sermons load"
 	fi
 fi
 
 # 7. The job feed, last, so that "live" is what the service holds now.
 if ! "$GO" run ./tools/subsplash-links --feed "$FEED" --service "$SERVICE" --rows "$ROWS" --no-notes-file "$SRC/no-notes.tsv"; then
 	echo "subsplash-hourly: the job feed $FEED was not written (see above)" >&2
-	status=1
+	fail "the job feed"
 fi
 
-[ "$status" = 0 ] || die "done with errors (see above)"
+[ "$status" = 0 ] || die "done with errors (see above); failed: $FAILED"
 say "done"
