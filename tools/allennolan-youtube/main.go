@@ -25,6 +25,14 @@
 // Stop rule: if fewer than 30% of the videos of the book playlists carry a
 // passage, the tool writes REPORT.md and no rows, and exits with an error.
 //
+// A video the playlists doubt (an entry given as "Deleted video" or "Private
+// video", or a row of the file no playlist lists) is asked about with
+// videos.list (part=status), as tools/brookfield-youtube does: dropped and
+// counted as confirmed deleted when that returns no such public video, kept
+// with its old row when it is still public; more than 2% of the file's rows
+// still public is a short answer, and the run exits non-zero and writes
+// nothing (see doubts.go).
+//
 // A second run over the same channel writes the same bytes (the order is
 // publish order, oldest first), so a diff shows only new videos. YouTube's
 // Developer Policies let this data be kept 30 calendar days, so the tool is to
@@ -132,7 +140,23 @@ func run(ctx context.Context, c *Client, channelID, out, reportPath string, stdo
 	if err != nil {
 		return err
 	}
+	// The videos the answers leave in doubt are asked about directly, as
+	// tools/brookfield-youtube does: gone is dropped and counted, still public
+	// keeps its old row, and too many of those is a short answer (refused
+	// before anything is written).
+	held, err := ReadHeld(filepath.Join(out, "rows.jsonl"))
+	if err != nil {
+		return err
+	}
+	doubts, err := Judge(ctx, c, Doubted(series, held), held)
+	if err != nil {
+		return err
+	}
+	if err := doubts.Refusal(held); err != nil {
+		return err
+	}
 	res := BuildWith(l, series, rowDates)
+	doubts.Apply(res)
 	res.Units = c.Units
 	if reportPath == "" {
 		reportPath = filepath.Join(out, "REPORT.md")
