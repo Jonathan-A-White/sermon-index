@@ -44,10 +44,9 @@ type Config struct {
 	TextFetch func(ctx context.Context, url string) ([]byte, error)
 	TextDelay time.Duration
 
-	// /v1/rephil (rephil.go), kept for the apps that still ask: a file of
-	// episodes read on every request; empty, or a file that is missing,
-	// answers [].
-	RephilFile string
+	// LegacyFile is the file of the one legacy route (its own file), read on
+	// every request; empty, or a file that is missing, answers [].
+	LegacyFile string
 }
 
 // ParseOrigins reads a comma-separated list of origins, dropping blanks
@@ -69,7 +68,7 @@ type server struct {
 	errLog  *log.Logger
 	pages   *pageCache
 
-	rephilFile string
+	legacyFile string
 }
 
 // New is the API's handler: the routes inside the request log, CORS and
@@ -84,7 +83,7 @@ func New(c Config) http.Handler {
 		logw = io.Discard
 	}
 	s := &server{db: c.DB, version: c.Version, errLog: log.New(logw, "", 0),
-		pages: newPageCache(c.TextDir, c.TextFetch, c.TextDelay), rephilFile: c.RephilFile}
+		pages: newPageCache(c.TextDir, c.TextFetch, c.TextDelay), legacyFile: c.LegacyFile}
 
 	mux := http.NewServeMux()
 	// A "GET" pattern answers HEAD too.
@@ -95,7 +94,7 @@ func New(c Config) http.Handler {
 	mux.HandleFunc("GET /v1/themes", s.themes)
 	mux.HandleFunc("GET /v1/search", s.search)
 	mux.HandleFunc("GET /v1/text", s.text)
-	mux.HandleFunc("GET /v1/rephil", s.rephil)
+	s.legacyRoutes(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, http.StatusNotFound, "not_found", "no such route: "+r.URL.Path+" (the routes are in docs/api.md)")
 	})

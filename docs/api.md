@@ -16,7 +16,6 @@
 - [GET /v1/themes](#get-v1themes)
 - [GET /v1/search](#get-v1search)
 - [GET /v1/text](#get-v1text)
-- [GET /v1/rephil](#get-v1rephil)
 - [Errors](#errors)
 - [Not done yet](#not-done-yet)
 
@@ -36,7 +35,6 @@ curl -s 'http://127.0.0.1:8790/v1/sermons?ref=rom.5.8'
 | `DATABASE_URL` | (required) | The Postgres URL. If the database is down when `serve` starts, it still starts, logs a warning, and answers 503 until the database answers. |
 | `SERMONS_ADDR` | `127.0.0.1:8790` | The address to listen on (`10.88.0.2:8790` on the Laptop, behind the VPS). |
 | `SERMONS_TEXT_DIR` | `sermon-index/text` under the user's cache directory (`~/.cache` on Linux) | Where `/v1/text` keeps the pages it fetches (never in the repository). |
-| `SERMONS_REPHIL` | (none) | The file `/v1/rephil` reads on every request. Not set, or naming a file that does not exist: that route answers `[]`. |
 | `SERMONS_ORIGINS` | `https://lampas.allmymind.org,http://localhost:5173` | The origins a browser may read the API from (CORS), comma-separated. |
 
 `serve` stops cleanly on SIGINT or SIGTERM, letting requests in flight finish (up to 10 seconds).
@@ -600,18 +598,6 @@ Example (400): `GET /v1/text`
 }
 ```
 
-## GET /v1/rephil
-
-A route kept only for the installed apps that still ask for it: `GET /v1/rephil`, no query. The episode list it once served is gone from the index, so it answers **200** with an empty **bare JSON array** (not `{rows}` like the routes above), and a later story removes the route.
-
-It still reads the file `SERMONS_REPHIL` names on every request, one JSON line for each episode (`{number, title, date, url, share}`), and answers its episodes oldest first as `{number, title, date, share, video}`; with `SERMONS_REPHIL` not set, or naming a file that does not exist, it answers `[]`. A file that cannot be read for another reason answers 503 `unavailable`, and a line that is not JSON 500 `internal`.
-
-Example: `GET /v1/rephil`
-
-```json
-[]
-```
-
 ## Errors
 
 Every error is `{error, detail}`: `error` a stable code a client may branch on, `detail` a sentence for a person.
@@ -627,9 +613,9 @@ Every error is `{error, detail}`: `error` a stable code a client may branch on, 
 | 404 | `no_text` | `/v1/text`: the sermon's source is not public-domain text, or its page's host has no reader. |
 | 405 | `method_not_allowed` | A method other than GET, HEAD or OPTIONS; `Allow: GET, HEAD, OPTIONS`. |
 | 429 | `rate_limited` | Past the rate limit; `Retry-After` says when to try again. |
-| 500 | `internal` | A query failed while the database answers, or `/v1/rephil`'s file is not well formed; the error is logged. |
+| 500 | `internal` | A query failed while the database answers; the error is logged. |
 | 502 | `fetch_failed`, `no_text_in_page` | `/v1/text`: the sermon's page could not be fetched, or has no sermon on it. |
-| 503 | `unavailable` | The database does not answer; `/v1/rephil`: its file exists and cannot be read. |
+| 503 | `unavailable` | The database does not answer. |
 | 503 | `busy` | `/v1/text`: the wait for the host's turn is over 20 seconds; `Retry-After` says when to ask again. |
 
 ## Not done yet

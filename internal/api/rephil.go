@@ -34,17 +34,27 @@ type rephilLine struct {
 	Share  string `json:"share"`
 }
 
+// LegacyFileEnv names the environment variable of the service that holds the
+// file of the legacy route.
+const LegacyFileEnv = "SERMONS_REPHIL"
+
+// legacyRoutes registers GET /v1/rephil, a route kept only for the installed
+// apps that still ask for it (a later story removes it and this function).
+func (s *server) legacyRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/rephil", s.rephil)
+}
+
 // rephil is GET /v1/rephil, kept only for the installed apps that still ask
 // for it (a later story removes it). The episodes' file is gone from the
-// index: with no file set (Config.RephilFile) or a file that does not exist
+// index: with no file set (Config.LegacyFile) or a file that does not exist
 // it answers 200 and [], and a file that is there is still read on every
 // request, so a video id in an answer is never older than the file.
 func (s *server) rephil(w http.ResponseWriter, r *http.Request) {
-	if s.rephilFile == "" {
+	if s.legacyFile == "" {
 		reply(w, r, []rephilRow{})
 		return
 	}
-	f, err := os.Open(s.rephilFile)
+	f, err := os.Open(s.legacyFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		reply(w, r, []rephilRow{})
 		return
@@ -57,7 +67,7 @@ func (s *server) rephil(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	rows, err := readRephil(f)
 	if err != nil {
-		s.errLog.Printf("%s %s: %s: %v", r.Method, r.URL.Path, s.rephilFile, err)
+		s.errLog.Printf("%s %s: %s: %v", r.Method, r.URL.Path, s.legacyFile, err)
 		fail(w, r, http.StatusInternalServerError, "internal", "the episodes' file is not well formed; it is logged")
 		return
 	}

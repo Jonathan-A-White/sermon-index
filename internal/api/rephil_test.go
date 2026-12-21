@@ -37,7 +37,7 @@ type gotRephil struct {
 
 func rephilServer(t *testing.T, file string) *testServer {
 	t.Helper()
-	return newTestServerWith(t, loadedDB(t), func(c *Config) { c.RephilFile = file })
+	return newTestServerWith(t, loadedDB(t), func(c *Config) { c.LegacyFile = file })
 }
 
 func getRephil(t *testing.T, ts *testServer) []gotRephil {

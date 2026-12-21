@@ -117,8 +117,7 @@ if [ ! -f "$CONF/env" ]; then
 	changed "wrote $CONF/env (0600)"
 fi
 PW=
-# An env file that holds SERMONS_REPHIL (an earlier install added it) keeps it:
-# the file it names is gone and /v1/rephil answers [] for a missing file.
+# A line an earlier install added to the env file for a legacy route is left alone.
 ENV_CHANGED=0
 ADDR=$(sed -n 's/^SERMONS_ADDR=//p' "$CONF/env" | head -n 1)
 [ -n "$ADDR" ] || die "$CONF/env has no SERMONS_ADDR"

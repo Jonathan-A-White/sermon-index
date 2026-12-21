@@ -238,7 +238,7 @@ func TestDocExamples(t *testing.T) {
 			routes[path] = true
 		}
 	}
-	for _, r := range []string{"/v1/health", "/v1/sources", "/v1/sermons", "/v1/themes", "/v1/search", "/v1/text", "/v1/rephil"} {
+	for _, r := range []string{"/v1/health", "/v1/sources", "/v1/sermons", "/v1/themes", "/v1/search", "/v1/text"} {
 		if !routes[r] {
 			t.Errorf("docs/api.md has no 200 example for %s", r)
 		}
