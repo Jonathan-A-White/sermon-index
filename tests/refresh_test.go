@@ -36,6 +36,7 @@ case "$2" in
 	esac
 	if [ -n "$FAKE_ALLEN_N" ]; then seq 1 "$FAKE_ALLEN_N" | sed 's/^/allen row /' > sources/allennolan/rows.jsonl
 	else printf '%s\n' "${FAKE_ALLEN_ROWS:-old allen row}" > sources/allennolan/rows.jsonl; fi
+	if [ -n "$FAKE_ALLEN_DELETED" ]; then printf -- '- Confirmed deleted, dropped: %s\n' "$FAKE_ALLEN_DELETED" > sources/allennolan/REPORT.md; fi
 	echo "wrote allennolan"
 	exit 0
 	;;
@@ -51,6 +52,7 @@ else printf '%s\n' "$FAKE_ROWS" > sources/brookfield-first/rows.jsonl; fi
 if [ -n "$FAKE_REPHIL_N" ]; then seq 1 "$FAKE_REPHIL_N" | sed 's/.*/{"number":&}/' > data/morning-rephil.jsonl
 else printf '{"number":1}\n' > data/morning-rephil.jsonl; fi
 if [ -n "$FAKE_MERGED" ]; then printf -- '- Entries in the list: 100\n- Merged into a row: %s\n' "$FAKE_MERGED" > sources/brookfield-first/REPORT.md; fi
+if [ -n "$FAKE_DELETED" ]; then printf -- '- Confirmed deleted, sermons dropped: %s\n- Confirmed deleted, Morning RePhil dropped: %s\n' "$FAKE_DELETED" "${FAKE_DELETED_REPHIL:-0}" >> sources/brookfield-first/REPORT.md; fi
 echo "wrote $FAKE_ROWS"
 `
 
@@ -822,5 +824,53 @@ func TestRefreshWithASmallDropStillCommits(t *testing.T) {
 	}
 	if got := git(t, r.clone, "rev-parse", "HEAD"); got != git(t, r.origin, "rev-parse", "main") {
 		t.Error("the commit was not pushed")
+	}
+}
+
+// The tools drop a video only when videos.list confirms it gone and say how
+// many in REPORT.md ("Confirmed deleted, ..."), so a real mass deletion is not
+// a shrunk list: the guard counts only what fell short of that.
+func TestRefreshCommitsAMassDeletionTheToolsConfirmed(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  []string
+	}{
+		{"brookfield rows and church matches", []string{"FAKE_ROWS_N=70", "FAKE_MERGED=63", "FAKE_DELETED=30", "FAKE_REPHIL_N=100", "FAKE_ALLEN_N=100"}},
+		{"morning rephil", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=60", "FAKE_DELETED=0", "FAKE_DELETED_REPHIL=40", "FAKE_ALLEN_N=100"}},
+		{"allennolan", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=100", "FAKE_ALLEN_N=60", "FAKE_ALLEN_DELETED=40"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRefreshRig(t)
+			r.bigBaseline()
+			out, code := r.run("scripts/refresh-brookfield.sh", append([]string{"FAKE_FETCH=ok"}, tc.env...)...)
+			if code != 0 {
+				t.Fatalf("exit %d though every drop was confirmed:\n%s", code, out)
+			}
+			if got := r.commits(); got != "3" {
+				t.Errorf("commits = %s, want 3 (the baseline and the refresh)", got)
+			}
+		})
+	}
+}
+
+// Confirmed deletions do not excuse a list that lost more than they say: 48
+// of 100 rows are gone and 10 are confirmed, so 38 are not accounted for.
+func TestRefreshRefusesWhatTheConfirmedDeletionsDoNotAccountFor(t *testing.T) {
+	r := newRefreshRig(t)
+	r.bigBaseline()
+	head := git(t, r.clone, "rev-parse", "HEAD")
+	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH=ok", "FAKE_ALLEN_N=100", "FAKE_REPHIL_N=100", "FAKE_ROWS_N=52", "FAKE_MERGED=90", "FAKE_DELETED=10")
+	if code == 0 {
+		t.Fatalf("exit 0 though 38 rows were not accounted for:\n%s", out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	last := lines[len(lines)-1]
+	for _, want := range []string{"100 -> 52", "10 confirmed deleted", "not committed"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("the last line does not hold %q:\n%s", want, last)
+		}
+	}
+	if got := git(t, r.clone, "rev-parse", "HEAD"); got != head {
+		t.Error("a shrunk list was committed")
 	}
 }
