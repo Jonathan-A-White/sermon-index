@@ -12,13 +12,14 @@ import (
 	"time"
 )
 
-// The YouTube Data API v3. Only three methods are called, both public-metadata
+// The YouTube Data API v3. Only three methods are called, all public-metadata
 // reads (no OAuth, no video, audio or caption is fetched):
 //
 //	channels.list       1 unit  (part=contentDetails, forHandle=@BrookfieldFirst)
 //	playlistItems.list  1 unit a page of up to 50 (part=snippet,contentDetails)
-//	videos.list         1 unit a call of up to 50 ids (part=liveStreamingDetails),
-//	                    for the Morning RePhil episodes only
+//	videos.list         1 unit a call of up to 50 ids (part=liveStreamingDetails,
+//	                    for the Morning RePhil episodes only; part=status, for the
+//	                    videos the playlist doubts: see Doubts)
 //
 // The costs are those of Google's reference pages for the two methods, read
 // on 2026-11-09 ("A call to this method has a quota cost of 1 unit").
@@ -185,7 +186,7 @@ func (c *Client) Uploads(ctx context.Context, playlist string) ([]Item, error) {
 		if token != "" {
 			q.Set("pageToken", token)
 		}
-		var page struct {
+		type pageT struct {
 			NextPageToken string `json:"nextPageToken"`
 			Items         []struct {
 				Snippet struct {
@@ -203,8 +204,21 @@ func (c *Client) Uploads(ctx context.Context, playlist string) ([]Item, error) {
 				} `json:"contentDetails"`
 			} `json:"items"`
 		}
+		var page pageT
 		if err := c.get(ctx, "playlistItems", q, &page); err != nil {
 			return nil, err
+		}
+		// A page that answers an entry as "Deleted video" is asked for once
+		// more: on 2026-12-21 the API gave 49 videos that were there as that,
+		// and the next answer had them. The better of the two answers is kept.
+		if n := deletedTitles(len(page.Items), func(i int) string { return page.Items[i].Snippet.Title }); n > 0 {
+			var again pageT
+			if err := c.get(ctx, "playlistItems", q, &again); err != nil {
+				return nil, err
+			}
+			if m := deletedTitles(len(again.Items), func(i int) string { return again.Items[i].Snippet.Title }); m < n {
+				page = again
+			}
 		}
 		for _, it := range page.Items {
 			id := it.ContentDetails.VideoID
@@ -254,6 +268,48 @@ func (c *Client) LiveStarts(ctx context.Context, ids []string) (map[string]strin
 		for _, it := range page.Items {
 			if t := it.LiveStreamingDetails.ActualStartTime; t != "" {
 				out[it.ID] = t
+			}
+		}
+	}
+	return out, nil
+}
+
+// deletedTitles counts the entries of a page whose title is "Deleted video",
+// which is how the API answers an entry whose video it could not read.
+func deletedTitles(n int, title func(int) string) int {
+	c := 0
+	for i := 0; i < n; i++ {
+		if strings.EqualFold(strings.TrimSpace(title(i)), "deleted video") {
+			c++
+		}
+	}
+	return c
+}
+
+// PublicIDs asks videos.list (part=status) about each id, 50 a call, and
+// returns the ids it returns with the privacyStatus "public". A video it does
+// not return at all (deleted, or private to anyone but its owner), or returns
+// with another status, is not in the answer: that is what confirms it gone.
+func (c *Client) PublicIDs(ctx context.Context, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for len(ids) > 0 {
+		n := min(len(ids), pageSize)
+		q := url.Values{"part": {"status"}, "id": {strings.Join(ids[:n], ",")}, "maxResults": {fmt.Sprint(pageSize)}}
+		ids = ids[n:]
+		var page struct {
+			Items []struct {
+				ID     string `json:"id"`
+				Status struct {
+					PrivacyStatus string `json:"privacyStatus"`
+				} `json:"status"`
+			} `json:"items"`
+		}
+		if err := c.get(ctx, "videos", q, &page); err != nil {
+			return nil, err
+		}
+		for _, it := range page.Items {
+			if it.Status.PrivacyStatus == "public" {
+				out[it.ID] = true
 			}
 		}
 	}

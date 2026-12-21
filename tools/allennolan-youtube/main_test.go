@@ -62,6 +62,9 @@ func fakeAPI(t *testing.T, reqs *[]*http.Request) *httptest.Server {
 				return
 			}
 			w.Write(b)
+		case "/youtube/v3/videos":
+			// videos.list (part=status) for the doubted videos: none is returned.
+			w.Write([]byte(`{"items":[]}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -654,9 +657,10 @@ func TestRunReadsTheChannelAndWritesTheSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	// channels.list, 2 playlists.list pages, one playlistItems.list for each of
-	// the 6 book playlists and the named series.
-	if len(reqs) != 10 || c.Units != 10 {
-		t.Errorf("%d requests, %d units, want 10 and 10", len(reqs), c.Units)
+	// the 6 book playlists and the named series, and one videos.list for the
+	// private video the fixtures list.
+	if len(reqs) != 11 || c.Units != 11 {
+		t.Errorf("%d requests, %d units, want 11 and 11", len(reqs), c.Units)
 	}
 	for _, r := range reqs {
 		if r.URL.Path == "/youtube/v3/playlistItems" {
@@ -670,7 +674,7 @@ func TestRunReadsTheChannelAndWritesTheSource(t *testing.T) {
 		t.Errorf("summary %q", stdout.String())
 	}
 	md, err := os.ReadFile(filepath.Join(out, "REPORT.md"))
-	if err != nil || !strings.Contains(string(md), "Quota used: 10 units") {
+	if err != nil || !strings.Contains(string(md), "Quota used: 11 units") {
 		t.Errorf("report: %v\n%s", err, md)
 	}
 	if strings.Contains(stdout.String(), testKey) {

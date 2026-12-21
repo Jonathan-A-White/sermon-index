@@ -8,8 +8,8 @@ import (
 
 // Summary is the few lines the tool prints.
 func (r *Result) Summary() string {
-	return fmt.Sprintf("videos seen %d, sermons %d (%d with a preacher, %d with a passage, %d series), Morning RePhil %d, skipped %d, dates %s to %s, quota used %d units\n",
-		r.Seen, len(r.Rows), r.WithPreacher, r.WithPassage, r.SeriesRows, len(r.Rephil), len(r.Skipped), r.First, r.Last, r.Units)
+	return fmt.Sprintf("videos seen %d, sermons %d (%d with a preacher, %d with a passage, %d series), Morning RePhil %d, skipped %d, confirmed deleted %d, kept for lack of confirmation %d, dates %s to %s, quota used %d units\n",
+		r.Seen, len(r.Rows), r.WithPreacher, r.WithPassage, r.SeriesRows, len(r.Rephil), len(r.Skipped), r.DeletedSermons+r.DeletedRephil, r.RetainedSermons+r.RetainedRephil, r.First, r.Last, r.Units)
 }
 
 // Markdown is REPORT.md: the numbers and what could not be sorted. It holds
@@ -22,6 +22,9 @@ func (r *Result) Markdown() string {
 	w("## Counts\n\n")
 	w("- Videos seen: %d (the entries of the channel's uploads playlist)\n", r.Seen)
 	w("- Skipped: %d\n", len(r.Skipped))
+	w("- Confirmed deleted, sermons dropped: %d\n", r.DeletedSermons)
+	w("- Confirmed deleted, Morning RePhil dropped: %d\n", r.DeletedRephil)
+	w("- Doubted and kept: %d (videos.list still returns them as public, so their old rows stay: sermons %d, Morning RePhil %d)\n", len(r.Unconfirmed), r.RetainedSermons, r.RetainedRephil)
 	w("- Sermons: %d (every video that is not a Morning RePhil), in `rows.jsonl`\n", len(r.Rows))
 	w("  - with a preacher: %d\n", r.WithPreacher)
 	w("  - with a passage: %d (series among them: %d, each a text over more than 3 chapters, kept with its first chapter and matched by no passage)\n", r.WithPassage, r.SeriesRows)

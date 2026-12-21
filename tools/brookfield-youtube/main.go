@@ -29,6 +29,15 @@
 // messages about sermons with no notes to passages.tsv (the lines with a row
 // id, which are matched by that id and not by date).
 //
+// A video the playlist's answer doubts (an entry given as "Deleted video" or
+// "Private video", or a video the files hold that it does not list) is asked
+// about with videos.list (part=status): dropped, and counted as confirmed
+// deleted, when that returns no such video or one that is not public; kept
+// with its old row when it is still public. A page with a "Deleted video" entry
+// is read twice. If the videos still public are more than 2% of the rows the
+// files hold, the answer is taken for a short one: the tool exits non-zero,
+// says both counts and writes nothing (see doubts.go).
+//
 // A second run over the same channel writes the same bytes (the order is
 // publish order, oldest first), so a diff shows only new videos.
 package main
@@ -184,6 +193,22 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 		return err
 	}
 	known, knownDays := SubsplashNumbers(kept)
+	// The videos the answer leaves in doubt (entries given as "Deleted video",
+	// rows the answer does not list) are asked about directly: one videos.list
+	// confirms a video gone (its row is dropped) or still public (its old row
+	// is kept). Too many still public is a short answer: the run is refused
+	// before anything is written.
+	held, err := ReadHeld(filepath.Join(out, "rows.jsonl"), kept)
+	if err != nil {
+		return err
+	}
+	doubts, err := Judge(ctx, c, Doubted(items, held), held)
+	if err != nil {
+		return err
+	}
+	if err := doubts.Refusal(held); err != nil {
+		return err
+	}
 	// A Morning RePhil episode is dated by when it went live, which is read
 	// for these videos only.
 	var rephilIDs []string
@@ -206,6 +231,7 @@ func run(ctx context.Context, c *Client, handle, out, rephilPath, reportPath, li
 		return err
 	}
 	res := BuildWithSubsplash(items, known, knownDays, rowDates)
+	doubts.Apply(res)
 	res.Units = c.Units
 	res.Handle = handle
 	if listPath != "" {
@@ -373,8 +399,15 @@ type Result struct {
 
 	Seen    int
 	Skipped []Skip
-	Rows    []sources.Row
-	Rephil  []RephilRow
+	// Of the videos the playlist's answer left in doubt (see Doubts):
+	// Unconfirmed are those videos.list still returns as public, whose old row
+	// is kept (Retained*) when the files hold one; Deleted* are the held rows
+	// dropped because videos.list confirms the video gone.
+	Unconfirmed                     []string
+	RetainedSermons, RetainedRephil int
+	DeletedSermons, DeletedRephil   int
+	Rows                            []sources.Row
+	Rephil                          []RephilRow
 	// Published maps a video id to the instant it was published (RFC 3339).
 	Published map[string]string
 

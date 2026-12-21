@@ -17,8 +17,8 @@ const (
 
 // Summary is the few lines the tool prints.
 func (r *Result) Summary() string {
-	return fmt.Sprintf("playlists %d (book series %d), entries %d, videos %d, rows %d, skipped %d (%d no passage), share with a passage %.0f%%, dates %s to %s, quota used %d units\n",
-		r.Playlists, len(r.Series), r.Entries, r.Videos, len(r.Rows), len(r.Skipped), len(r.Skipped)-r.Private(), 100*r.Share(), r.First, r.Last, r.Units)
+	return fmt.Sprintf("playlists %d (book series %d), entries %d, videos %d, rows %d, skipped %d (%d no passage), confirmed deleted %d, kept for lack of confirmation %d, share with a passage %.0f%%, dates %s to %s, quota used %d units\n",
+		r.Playlists, len(r.Series), r.Entries, r.Videos, len(r.Rows), len(r.Skipped), len(r.Skipped)-r.Private(), r.Deleted, r.Retained, 100*r.Share(), r.First, r.Last, r.Units)
 }
 
 // Markdown is REPORT.md: the numbers, the book playlists, what was skipped and
@@ -51,6 +51,8 @@ func (r *Result) Markdown() string {
 	w("- Skipped: %d (every video of a book playlist is a row or is counted here)\n", len(r.Skipped))
 	w("  - no passage: %d\n", noPassage)
 	w("  - private or deleted: %d\n", r.Private())
+	w("- Confirmed deleted, dropped: %d\n", r.Deleted)
+	w("- Doubted and kept: %d (videos.list still returns them as public, so their old rows stay: %d)\n", len(r.Unconfirmed), r.Retained)
 	w("- Share of the listed videos with a passage: %.0f%% (%d of %d)\n", 100*r.Share(), len(r.Rows), r.Videos-r.Private())
 	w("- Date range: %s to %s\n", r.First, r.Last)
 	w("- Quota used: %d units (1 channels.list, %d playlists.list and playlistItems.list, 1 unit each; the daily allowance is 10,000)\n\n", r.Units, max(r.Units-1, 0))

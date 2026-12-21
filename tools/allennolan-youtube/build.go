@@ -358,6 +358,13 @@ type Result struct {
 	Videos  int // distinct videos
 	Rows    []sources.Row
 	Skipped []Skip
+	// Of the videos the playlists' answers left in doubt (see doubts.go):
+	// Unconfirmed are those videos.list still returns as public, Retained of
+	// them kept their old row, and Deleted held rows were dropped because
+	// videos.list confirms the video gone.
+	Unconfirmed []string
+	Retained    int
+	Deleted     int
 	// By counts the rows by where the passage came from.
 	By          map[string]int
 	First, Last string // the dates of the oldest and the newest row
@@ -392,7 +399,7 @@ func (r *Result) Share() float64 {
 	if listable <= 0 {
 		return 0
 	}
-	return float64(len(r.Rows)) / float64(listable)
+	return float64(len(r.Rows)-r.Retained) / float64(listable)
 }
 
 // Build makes the rows: one a distinct video of the book playlists, with the
