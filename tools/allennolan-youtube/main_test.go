@@ -138,7 +138,7 @@ func TestClientReadsChannelPlaylistsAndItems(t *testing.T) {
 }
 
 // Only the three public-metadata methods are called, never a page of
-// allennolan.com or a Subsplash address.
+// allennolan.com or an address of a site it embeds.
 func TestClientCallsOnlyTheAPI(t *testing.T) {
 	var reqs []*http.Request
 	c := newClient(fakeAPI(t, &reqs))
@@ -483,8 +483,8 @@ func TestRowsPassTheSourceChecker(t *testing.T) {
 	if n := strings.Count(string(rows), "\n"); n != 18 {
 		t.Errorf("%d lines in rows.jsonl, want 18", n)
 	}
-	if strings.Contains(strings.ToLower(string(rows)), "subsplash") {
-		t.Error("a row names Subsplash")
+	if strings.Contains(strings.ToLower(string(rows)), "subspla") {
+		t.Error("a row names an embedded site's share address")
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(rows)), "\n") {
 		var m map[string]any
@@ -558,7 +558,7 @@ func TestReportNamesEachPlaylistAndCountsEveryVideo(t *testing.T) {
 		"III.E",
 		"30 calendar days",
 		"must either delete or refresh the stored data",
-		"No Subsplash",
+		"No page of allennolan.com",
 		"allennolan.com",
 		"Quota used: 9 units",
 		// The playlist that names a book but is no book series is named.

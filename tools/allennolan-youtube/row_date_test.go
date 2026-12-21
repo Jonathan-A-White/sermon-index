@@ -74,8 +74,8 @@ func TestReadRowDatesReadsTheDateOfEachId(t *testing.T) {
 
 // This channel's videos are Bible studies on every day of the week (in
 // sources/allennolan/rows.jsonl 70 of 134 are Wednesday, 12 Sunday, 6
-// Monday), not Sunday services as Brookfield's are, so a Monday upload is
-// dated that Monday: brookfield-youtube's sundayBeforeMonday does not apply.
+// Monday), not Sunday services, so a Monday upload is dated that Monday,
+// not the Sunday before.
 func TestBuildKeepsAMondayUploadOnItsMonday(t *testing.T) {
 	l := &Listing{Channel: Channel{ID: testChannel}}
 	// 2026-11-23 is a Monday.

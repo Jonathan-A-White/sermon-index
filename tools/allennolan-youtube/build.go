@@ -370,7 +370,7 @@ type Result struct {
 	Deleted     int
 	// Upcoming are the streams scheduled and not begun, left out of the rows;
 	// UpcomingDropped of them had a line in the file, taken out now (not a
-	// deletion: refresh-brookfield.sh's guard is told).
+	// deletion: refresh-allennolan.sh's guard is told).
 	Upcoming        []Upcoming
 	UpcomingDropped int
 	// By counts the rows by where the passage came from.

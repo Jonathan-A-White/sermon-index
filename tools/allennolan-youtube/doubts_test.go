@@ -16,8 +16,8 @@ import (
 )
 
 // garbling answers as the fixtures' API does, except that each playlist entry
-// of a video in garble is given as "Deleted video" (the 2026-12-21 fault of
-// tools/brookfield-youtube's refresh), and that videos.list (part=status)
+// of a video in garble is given as "Deleted video" (the 2026-12-21 fault of another
+// channel's refresh), and that videos.list (part=status)
 // returns the ids in public with the status "public" and no other.
 type garbling struct {
 	garble, public map[string]bool
@@ -239,7 +239,7 @@ func TestJudgeKeepsTheOldRowOfAVideoThatIsStillPublic(t *testing.T) {
 // scheduledStartTime and no actualStartTime) is no row until it has started;
 // an upload with no liveStreamingDetails is. A file that holds its line loses
 // it, and that is no deletion: videos.list is not asked about it (status) and
-// REPORT.md counts it apart, for scripts/refresh-brookfield.sh.
+// REPORT.md counts it apart, for scripts/refresh-allennolan.sh.
 func TestRunLeavesAnUpcomingStreamOutAndTakesItsOldLineOut(t *testing.T) {
 	out := t.TempDir()
 	if _, err := runAllen(t, &garbling{}, out); err != nil {

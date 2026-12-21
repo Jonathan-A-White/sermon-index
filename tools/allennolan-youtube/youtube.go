@@ -22,8 +22,7 @@ import (
 //	                    videos the playlists doubt only (see doubts.go)
 //
 // The costs are those of Google's reference pages for the methods ("A call to
-// this method has a quota cost of 1 unit"), as tools/brookfield-youtube read
-// them on 2026-11-09.
+// this method has a quota cost of 1 unit"), as read on 2026-11-09.
 const (
 	apiBase     = "https://www.googleapis.com"
 	callCost    = 1
@@ -253,7 +252,7 @@ func (c *Client) PlaylistItems(ctx context.Context, playlist string) ([]Item, er
 			return nil, err
 		}
 		// A page that answers an entry as "Deleted video" is asked for once
-		// more (on 2026-12-21 the API gave 49 videos of Brookfield First's
+		// more (on 2026-12-21 the API gave 49 videos of another channel's
 		// that were there as that, and the next answer had them); the better
 		// of the two answers is kept.
 		if n := deletedTitles(len(page.Items), func(i int) string { return page.Items[i].Snippet.Title }); n > 0 {

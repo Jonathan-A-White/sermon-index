@@ -16,8 +16,7 @@ import (
 
 // maxUnconfirmedPct is the share of the file's rows that the playlists'
 // answers may leave in doubt before the run is refused: the refresh script's
-// REFRESH_MAX_DROP_PCT, which is 2. It is the rule tools/brookfield-youtube
-// holds (see its doubts.go): a video the playlists give as "Deleted video" or
+// REFRESH_MAX_DROP_PCT, which is 2. A video the playlists give as "Deleted video" or
 // no longer list is asked about by videos.list, dropped when that confirms it
 // gone and kept, with its old row, when it is still public.
 const maxUnconfirmedPct = 2

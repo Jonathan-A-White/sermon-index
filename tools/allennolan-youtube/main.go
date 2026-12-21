@@ -15,8 +15,8 @@
 // playlist's title or its description names (VideoRef). A video with no
 // passage the tool can read is no row and is counted in REPORT.md. Nothing is
 // downloaded: no video, no audio, no caption, no page. allennolan.com and the
-// Subsplash pages it embeds are not read: Subsplash's terms forbid automated
-// reading.
+// pages of the sites it embeds are not read: such sites' terms may bar
+// automated reading.
 //
 // The key is read from the environment variable YOUTUBE_API_KEY alone. It is
 // sent in a request header, never written to a file, a log or the report, and
@@ -27,7 +27,7 @@
 //
 // A video the playlists doubt (an entry given as "Deleted video" or "Private
 // video", or a row of the file no playlist lists) is asked about with
-// videos.list (part=status), as tools/brookfield-youtube does: dropped and
+// videos.list (part=status): dropped and
 // counted as confirmed deleted when that returns no such public video, kept
 // with its old row when it is still public; more than 2% of the file's rows
 // still public is a short answer, and the run exits non-zero and writes
@@ -140,8 +140,7 @@ func run(ctx context.Context, c *Client, channelID, out, reportPath string, stdo
 	if err != nil {
 		return err
 	}
-	// The videos the answers leave in doubt are asked about directly, as
-	// tools/brookfield-youtube does: gone is dropped and counted, still public
+	// The videos the answers leave in doubt are asked about directly: gone is dropped and counted, still public
 	// keeps its old row, and too many of those is a short answer (refused
 	// before anything is written).
 	held, err := ReadHeld(filepath.Join(out, "rows.jsonl"))

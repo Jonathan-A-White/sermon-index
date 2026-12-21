@@ -7,8 +7,7 @@ import (
 
 // The sentences of YouTube's API Services Developer Policies, section III.E
 // ("Handling YouTube Data and Content"), word for word, as read on 2026-11-27
-// at terms_url (the page last updated 2026-11-06 UTC) and as
-// sources/brookfield-first/source.toml quotes them.
+// at terms_url (the page last updated 2026-11-06 UTC).
 const (
 	policyStore  = "API Clients may temporarily store limited amounts of Non-Authorized Data for as long as is necessary for the purposes of the API Client but not longer than 30 calendar days. As in section (III.E.4.c) immediately above, this means that after 30 calendar days, the API Client must either delete or refresh the stored data."
 	policyRights = "Aside from the permissions and rights granted in this section, you and your API Clients have no further permissions or rights to API Data, including to temporarily stored API Data."
@@ -88,7 +87,7 @@ func (r *Result) Markdown() string {
 		w("\n")
 	}
 
-	w("## Named series\n\nTopical series of the channel that the tool is told to read like a book playlist, except that a passage may be in any book (the allowlist is `namedSeriesList` in `build.go`): the passage is the first one with verses in the video's title, else the first one with verses in its description outside a line of timestamps, else the series text when the series has one (marked \"series text\" in the row's note); a chapter alone, a part number or nothing is no passage, and a video of a series with no text is skipped and counted. The playlists are found by title on the channel through the API; no allennolan.com or Subsplash page is read.\n\n")
+	w("## Named series\n\nTopical series of the channel that the tool is told to read like a book playlist, except that a passage may be in any book (the allowlist is `namedSeriesList` in `build.go`): the passage is the first one with verses in the video's title, else the first one with verses in its description outside a line of timestamps, else the series text when the series has one (marked \"series text\" in the row's note); a chapter alone, a part number or nothing is no passage, and a video of a series with no text is skipped and counted. The playlists are found by title on the channel through the API; no page of allennolan.com or of a site it embeds is read.\n\n")
 	for _, n := range namedSeriesList {
 		w("Searched the %d playlists of the channel for a title matching `%s` (%s)", r.Playlists, n.Match.String(), n.Name)
 		if n.Text != "" {
@@ -122,7 +121,7 @@ func (r *Result) Markdown() string {
 	}
 
 	w("## What was read\n\n")
-	w("Only the YouTube Data API v3, with the Governor's API key (read from the environment, never written to a file, a log or this report): `channels.list`, `playlists.list` and `playlistItems.list`, one request at a time and a second apart. Nothing was downloaded: no video, audio, caption or page. No Subsplash or allennolan.com page was read, and no Subsplash address or embed: Subsplash's terms forbid automated reading, and the channel gives all that is needed.\n\n")
+	w("Only the YouTube Data API v3, with the Governor's API key (read from the environment, never written to a file, a log or this report): `channels.list`, `playlists.list` and `playlistItems.list`, one request at a time and a second apart. Nothing was downloaded: no video, audio, caption or page. No page of allennolan.com or of a site it embeds was read, and no embed's address: such sites' terms may bar automated reading, and the channel gives all that is needed.\n\n")
 
 	w("## Licence\n\nYouTube API Services Developer Policies, section III.E (\"Handling YouTube Data and Content\"), %s, quoted word for word:\n\n", termsURL)
 	w("> %s\n>\n> %s\n\n", policyStore, policyRights)
@@ -139,7 +138,7 @@ func (r *Result) SourceTOML() string {
 	w("# Pastor Allen Nolan's book-by-book preaching: %d videos of the playlists of his YouTube\n", len(r.Rows))
 	w("# channel @allennolan that are named by a Bible book, written by\n#\n")
 	w("#   YOUTUBE_API_KEY=\"$(mw secrets get youtube_api_key)\" go run ./tools/allennolan-youtube\n#\n")
-	w("# from YouTube's official Data API (v3): channels.list, playlists.list and\n# playlistItems.list, public metadata only, with a key. This file is rewritten\n# by every run; edit the tool, not the file. Nothing is downloaded: no video,\n# no audio, no caption. No Subsplash or allennolan.com page was read.\n#\n")
+	w("# from YouTube's official Data API (v3): channels.list, playlists.list and\n# playlistItems.list, public metadata only, with a key. This file is rewritten\n# by every run; edit the tool, not the file. Nothing is downloaded: no video,\n# no audio, no caption. No page of allennolan.com or of a site it embeds was read.\n#\n")
 	w("# What the tool counted (REPORT.md lists what it could not sort):\n")
 	w("#   %d book playlists, %d videos found, %d rows (each with a passage),\n#   %d skipped, dates %s to %s.\n#\n", len(r.Series), r.Videos, len(r.Rows), len(r.Skipped), r.First, r.Last)
 	w("# The licence below is YouTube API Services Developer Policies, section III.E,\n# \"Handling YouTube Data and Content\" (the page last updated 2026-11-06 UTC),\n# word for word.\n\n")
@@ -147,7 +146,7 @@ func (r *Result) SourceTOML() string {
 	w("name = %q\n", "Pastor Allen Nolan's book-by-book preaching (YouTube)")
 	w("kind = \"sermons\"\n\n")
 	w("licence = \"\"\"\n%s\n%s\"\"\"\n\n", policyStore, policyRights)
-	w("licence_note = \"\"\"\nRead by the official YouTube Data API v3 with a Google API key (the Governor's, restricted to that API), which allows reading a channel's public metadata. The index keeps only titles, dates, the preacher's name, the passage a video's title, its playlist's title or its description names, and the YouTube watch link; never video, audio, a caption, or description text beyond a passage. YouTube's terms bind the videos the links open, not these rows.\nWATCH THE 30 DAYS: the Developer Policies quoted above allow public API data to be kept for 30 calendar days and then require it to be deleted or refreshed, so this list is to be regenerated by the tool at least every 30 days. A copy that cannot be refreshed (an offline bundle) is the Governor's to decide on. The pastor's own site (allennolan.com) and the Subsplash pages it embeds were read by no tool: Subsplash's terms forbid automated reading.\"\"\"\n\n")
+	w("licence_note = \"\"\"\nRead by the official YouTube Data API v3 with a Google API key (the Governor's, restricted to that API), which allows reading a channel's public metadata. The index keeps only titles, dates, the preacher's name, the passage a video's title, its playlist's title or its description names, and the YouTube watch link; never video, audio, a caption, or description text beyond a passage. YouTube's terms bind the videos the links open, not these rows.\nWATCH THE 30 DAYS: the Developer Policies quoted above allow public API data to be kept for 30 calendar days and then require it to be deleted or refreshed, so this list is to be regenerated by the tool at least every 30 days. A copy that cannot be refreshed (an offline bundle) is the Governor's to decide on. The pastor's own site (allennolan.com) and the pages of the sites it embeds were read by no tool: such sites' terms may bar automated reading.\"\"\"\n\n")
 	w("credit = %q\n", "Pastor Allen Nolan; his YouTube channel @allennolan")
 	w("homepage = %q\n", "https://www.youtube.com/@allennolan")
 	w("terms_url = %q\n", termsURL)

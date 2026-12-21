@@ -82,7 +82,7 @@ Their title names a book but says nothing of a study of it, so they are topical 
 
 ## Named series
 
-Topical series of the channel that the tool is told to read like a book playlist, except that a passage may be in any book (the allowlist is `namedSeriesList` in `build.go`): the passage is the first one with verses in the video's title, else the first one with verses in its description outside a line of timestamps, else the series text when the series has one (marked "series text" in the row's note); a chapter alone, a part number or nothing is no passage, and a video of a series with no text is skipped and counted. The playlists are found by title on the channel through the API; no allennolan.com or Subsplash page is read.
+Topical series of the channel that the tool is told to read like a book playlist, except that a passage may be in any book (the allowlist is `namedSeriesList` in `build.go`): the passage is the first one with verses in the video's title, else the first one with verses in its description outside a line of timestamps, else the series text when the series has one (marked "series text" in the row's note); a chapter alone, a part number or nothing is no passage, and a video of a series with no text is skipped and counted. The playlists are found by title on the channel through the API; no page of allennolan.com or of a site it embeds is read.
 
 Searched the 163 playlists of the channel for a title matching `(?i)end times according to jesus|olivet` (The End Times According to Jesus: The Olivet Discourse); series text Matt.24.
 
@@ -225,7 +225,7 @@ The passage rules are conservative: a verse in the title is read; a bare chapter
 
 ## What was read
 
-Only the YouTube Data API v3, with the Governor's API key (read from the environment, never written to a file, a log or this report): `channels.list`, `playlists.list` and `playlistItems.list`, one request at a time and a second apart. Nothing was downloaded: no video, audio, caption or page. No Subsplash or allennolan.com page was read, and no Subsplash address or embed: Subsplash's terms forbid automated reading, and the channel gives all that is needed.
+Only the YouTube Data API v3, with the Governor's API key (read from the environment, never written to a file, a log or this report): `channels.list`, `playlists.list` and `playlistItems.list`, one request at a time and a second apart. Nothing was downloaded: no video, audio, caption or page. No page of allennolan.com or of a site it embeds was read, and no embed's address: such sites' terms may bar automated reading, and the channel gives all that is needed.
 
 ## Licence
 
