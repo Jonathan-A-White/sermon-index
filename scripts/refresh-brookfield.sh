@@ -31,8 +31,10 @@
 #      into a row" count of brookfield-first's REPORT.md, which is how many of
 #      passages.tsv matched) is not committed, not counting the videos the tool
 #      itself confirmed gone with videos.list and dropped on purpose (the
-#      "Confirmed deleted, ... dropped: N" lines of its REPORT.md), so a real
-#      mass deletion still commits: that source's paths are put back
+#      "Confirmed deleted, ... dropped: N" lines of its REPORT.md) and not
+#      counting the lines of a livestream scheduled and not begun that the tool
+#      took out on purpose (its "Upcoming, taken out of the file ..." lines),
+#      so a real mass deletion still commits: that source's paths are put back
 #      as in 3, both counts are printed, and the run exits non-zero at the end
 #      with a last line that says them again (the OnFailure= mail carries the
 #      journal's last 20 lines);
@@ -127,27 +129,40 @@ REFUSED=
 confirmed_of() {
 	{ sed -n "s/^- Confirmed deleted, $2dropped: \([0-9][0-9]*\).*/\1/p" "$1" 2>/dev/null || true; } | head -n 1 | grep . || echo 0
 }
-# shrunk NAME OLD NEW [CONFIRMED]: say so (to stderr) and return 0 when NEW fell
-# below OLD by more than MAX_DROP_PCT percent, once the CONFIRMED deletions (the
-# tool's own count of videos videos.list found gone, default 0) are not counted
-# as lost: a channel may delete as many videos as it likes, and only what the
-# tool could not account for is a short answer.
+# upcoming_of FILE LABEL: the "Upcoming, taken out of the file, LABEL: N" line
+# of a source's REPORT.md (0 when there is none): the lines of a livestream that
+# was scheduled and had not begun, which the tool took out because it is not an
+# episode or a row until it has started. That is no loss: it is counted apart
+# from the confirmed deletions, which are videos.list's word.
+upcoming_of() {
+	{ sed -n "s/^- Upcoming, taken out of the file$2: \([0-9][0-9]*\).*/\1/p" "$1" 2>/dev/null || true; } | head -n 1 | grep . || echo 0
+}
+# shrunk NAME OLD NEW [CONFIRMED [UPCOMING]]: say so (to stderr) and return 0
+# when NEW fell below OLD by more than MAX_DROP_PCT percent, once the CONFIRMED
+# deletions (the tool's own count of videos videos.list found gone, default 0)
+# and the UPCOMING lines it took out (default 0) are not counted as lost: a
+# channel may delete as many videos as it likes, and only what the tool could
+# not account for is a short answer.
 shrunk() {
 	_c=${4:-0}
-	[ $(( $3 + _c )) -lt "$2" ] || return 1
-	[ $(( ($2 - $3 - _c) * 100 )) -gt $(( $2 * MAX_DROP_PCT )) ] || return 1
+	_u=${5:-0}
+	_l=$(( _c + _u ))
+	[ $(( $3 + _l )) -lt "$2" ] || return 1
+	[ $(( ($2 - $3 - _l) * 100 )) -gt $(( $2 * MAX_DROP_PCT )) ] || return 1
 	_msg="$1 would shrink: $2 -> $3 (more than ${MAX_DROP_PCT}% lost"
 	[ "$_c" -eq 0 ] || _msg="$_msg, not counting $_c confirmed deleted"
+	[ "$_u" -eq 0 ] || _msg="$_msg, not counting $_u upcoming taken out"
 	_msg="$_msg); not committed"
 	echo "refresh-brookfield: $_msg" >&2
 	REFUSED="${REFUSED:+$REFUSED; }$_msg"
 	return 0
 }
-# check_shrink FILE CONFIRMED: compare HEAD's FILE with the working copy, less
-# CONFIRMED lines the tool says it dropped on purpose.
+# check_shrink FILE CONFIRMED [UPCOMING]: compare HEAD's FILE with the working
+# copy, less CONFIRMED lines the tool says it dropped on purpose and UPCOMING
+# lines it took out of a stream not yet begun.
 check_shrink() {
 	_o=$(lines_head "$1"); _n=$(lines_now "$1")
-	! shrunk "$1" "$_o" "$_n" "$2"
+	! shrunk "$1" "$_o" "$_n" "$2" "${3:-0}"
 }
 
 # A prefix assignment puts the key in the environment of one command each. A
@@ -176,10 +191,12 @@ if [ -z "$(echo "$FAILED" | grep -w brookfield-youtube)" ]; then
 	_sh=
 	_cs=$(confirmed_of sources/brookfield-first/REPORT.md "sermons ")
 	_cr=$(confirmed_of sources/brookfield-first/REPORT.md "Morning RePhil ")
-	check_shrink sources/brookfield-first/rows.jsonl "$_cs" || _sh=1
-	check_shrink data/morning-rephil.jsonl "$_cr" || _sh=1
+	_us=$(upcoming_of sources/brookfield-first/REPORT.md ", sermons")
+	_ur=$(upcoming_of sources/brookfield-first/REPORT.md ", Morning RePhil")
+	check_shrink sources/brookfield-first/rows.jsonl "$_cs" "$_us" || _sh=1
+	check_shrink data/morning-rephil.jsonl "$_cr" "$_ur" || _sh=1
 	# A sermon dropped for good may have been one the church's list matched.
-	if [ -n "$_oldm" ] && [ -n "$_newm" ] && shrunk "the church's list matches (passages.tsv, REPORT.md 'Merged into a row')" "$_oldm" "$_newm" "$_cs"; then _sh=1; fi
+	if [ -n "$_oldm" ] && [ -n "$_newm" ] && shrunk "the church's list matches (passages.tsv, REPORT.md 'Merged into a row')" "$_oldm" "$_newm" "$_cs" "$_us"; then _sh=1; fi
 	if [ -n "$_sh" ]; then
 		# shellcheck disable=SC2086
 		git checkout -q -- $BF_DATA
@@ -187,7 +204,7 @@ if [ -z "$(echo "$FAILED" | grep -w brookfield-youtube)" ]; then
 	fi
 fi
 if [ -z "$(echo "$FAILED" | grep -w allennolan-youtube)" ]; then
-	if ! check_shrink sources/allennolan/rows.jsonl "$(confirmed_of sources/allennolan/REPORT.md "")"; then
+	if ! check_shrink sources/allennolan/rows.jsonl "$(confirmed_of sources/allennolan/REPORT.md "")" "$(upcoming_of sources/allennolan/REPORT.md "")"; then
 		# shellcheck disable=SC2086
 		git checkout -q -- $AN_DATA
 		FAILED="$FAILED allennolan-youtube(shrunk)"

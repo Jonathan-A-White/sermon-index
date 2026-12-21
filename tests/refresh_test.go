@@ -37,6 +37,7 @@ case "$2" in
 	if [ -n "$FAKE_ALLEN_N" ]; then seq 1 "$FAKE_ALLEN_N" | sed 's/^/allen row /' > sources/allennolan/rows.jsonl
 	else printf '%s\n' "${FAKE_ALLEN_ROWS:-old allen row}" > sources/allennolan/rows.jsonl; fi
 	if [ -n "$FAKE_ALLEN_DELETED" ]; then printf -- '- Confirmed deleted, dropped: %s\n' "$FAKE_ALLEN_DELETED" > sources/allennolan/REPORT.md; fi
+	if [ -n "$FAKE_ALLEN_UPCOMING" ]; then printf -- '- Upcoming, taken out of the file: %s\n' "$FAKE_ALLEN_UPCOMING" >> sources/allennolan/REPORT.md; fi
 	echo "wrote allennolan"
 	exit 0
 	;;
@@ -53,6 +54,7 @@ if [ -n "$FAKE_REPHIL_N" ]; then seq 1 "$FAKE_REPHIL_N" | sed 's/.*/{"number":&}
 else printf '{"number":1}\n' > data/morning-rephil.jsonl; fi
 if [ -n "$FAKE_MERGED" ]; then printf -- '- Entries in the list: 100\n- Merged into a row: %s\n' "$FAKE_MERGED" > sources/brookfield-first/REPORT.md; fi
 if [ -n "$FAKE_DELETED" ]; then printf -- '- Confirmed deleted, sermons dropped: %s\n- Confirmed deleted, Morning RePhil dropped: %s\n' "$FAKE_DELETED" "${FAKE_DELETED_REPHIL:-0}" >> sources/brookfield-first/REPORT.md; fi
+if [ -n "$FAKE_UPCOMING" ]; then printf -- '- Upcoming, taken out of the file, sermons: %s\n- Upcoming, taken out of the file, Morning RePhil: %s\n' "$FAKE_UPCOMING" "${FAKE_UPCOMING_REPHIL:-0}" >> sources/brookfield-first/REPORT.md; fi
 echo "wrote $FAKE_ROWS"
 `
 
@@ -866,6 +868,53 @@ func TestRefreshRefusesWhatTheConfirmedDeletionsDoNotAccountFor(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	last := lines[len(lines)-1]
 	for _, want := range []string{"100 -> 52", "10 confirmed deleted", "not committed"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("the last line does not hold %q:\n%s", want, last)
+		}
+	}
+	if got := git(t, r.clone, "rev-parse", "HEAD"); got != head {
+		t.Error("a shrunk list was committed")
+	}
+}
+
+// A livestream scheduled and not begun is taken out of the file by the tool,
+// which says how many lines it took out ("Upcoming, taken out of the file");
+// that is no deletion and no short answer, so the guard does not count it as
+// lost, and does not excuse more than it says.
+func TestRefreshCommitsWhatTheToolTookOutForAnUpcomingStream(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  []string
+	}{
+		{"morning rephil", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=96", "FAKE_UPCOMING=0", "FAKE_UPCOMING_REPHIL=4", "FAKE_ALLEN_N=100"}},
+		{"brookfield rows and church matches", []string{"FAKE_ROWS_N=96", "FAKE_MERGED=86", "FAKE_UPCOMING=4", "FAKE_REPHIL_N=100", "FAKE_ALLEN_N=100"}},
+		{"allennolan", []string{"FAKE_ROWS_N=100", "FAKE_MERGED=90", "FAKE_REPHIL_N=100", "FAKE_ALLEN_N=96", "FAKE_ALLEN_UPCOMING=4"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRefreshRig(t)
+			r.bigBaseline()
+			out, code := r.run("scripts/refresh-brookfield.sh", append([]string{"FAKE_FETCH=ok"}, tc.env...)...)
+			if code != 0 {
+				t.Fatalf("exit %d though the lines were an upcoming stream's:\n%s", code, out)
+			}
+			if got := r.commits(); got != "3" {
+				t.Errorf("commits = %s, want 3 (the baseline and the refresh)", got)
+			}
+		})
+	}
+}
+
+func TestRefreshRefusesWhatTheUpcomingStreamsDoNotAccountFor(t *testing.T) {
+	r := newRefreshRig(t)
+	r.bigBaseline()
+	head := git(t, r.clone, "rev-parse", "HEAD")
+	out, code := r.run("scripts/refresh-brookfield.sh", "FAKE_FETCH=ok", "FAKE_ALLEN_N=100", "FAKE_REPHIL_N=100", "FAKE_ROWS_N=52", "FAKE_MERGED=90", "FAKE_UPCOMING=2")
+	if code == 0 {
+		t.Fatalf("exit 0 though 46 rows were not accounted for:\n%s", out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	last := lines[len(lines)-1]
+	for _, want := range []string{"100 -> 52", "2 upcoming taken out", "not committed"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("the last line does not hold %q:\n%s", want, last)
 		}
