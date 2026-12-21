@@ -36,6 +36,8 @@ case "$2" in
 	exit 0 ;;
 ./tools/subsplash-links)
 	shift 2
+	# FAKE_NOISE=N: N lines of later output, as a long run prints.
+	[ -n "$FAKE_NOISE" ] && seq 1 "$FAKE_NOISE" | sed 's/^/noise line /'
 	prev=
 	for a in "$@"; do
 		[ "$prev" = --links ] && sed 's/^/link: /' "$a" >> "$FAKE_LOG"
@@ -912,6 +914,47 @@ func TestHourlyWithoutTheKeyFileFailsLoudlyButLinks(t *testing.T) {
 	}
 	if h.altURLs() != 2 {
 		t.Errorf("the links were not written: %d", h.altURLs())
+	}
+}
+
+// The unit's OnFailure= mail carries the last 20 lines of the unit's journal
+// (mw doctor unit-failed), and a long run prints more than that after a step
+// fails, so the run's last line names every step that failed.
+func TestHourlyLastLineNamesTheFailedSteps(t *testing.T) {
+	h := newHourlyRig(t)
+	if err := os.Remove(filepath.Join(h.home, ".config/sermon-index/governor.pub")); err != nil {
+		t.Fatal(err)
+	}
+	out, code := h.hourly("FAKE_NOTES=fail", "FAKE_NOTES_RECORDS=", "FAKE_NOISE=25")
+	if code == 0 {
+		t.Fatalf("exit 0 though steps failed:\n%s", out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) < 26 {
+		t.Fatalf("only %d lines; the later output was not printed:\n%s", len(lines), out)
+	}
+	last := lines[len(lines)-1]
+	for _, want := range []string{"subsplash-notes fetch", "Governor's public key"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("the last line does not name %q:\n%s", want, last)
+		}
+	}
+}
+
+// A step that fails in the second half (the compare with the service) is named
+// in the last line too.
+func TestHourlyLastLineNamesALateFailedStep(t *testing.T) {
+	h := newHourlyRig(t)
+	out, code := h.hourly("FAKE_LOAD=fail", "FAKE_NOISE=25", "SERMONS_URL=http://127.0.0.1:1")
+	if code == 0 {
+		t.Fatalf("exit 0:\n%s", out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	last := lines[len(lines)-1]
+	for _, want := range []string{"compare", "sermons load", "job feed"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("the last line does not name %q:\n%s", want, last)
+		}
 	}
 }
 
